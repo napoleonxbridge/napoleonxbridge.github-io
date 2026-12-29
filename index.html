@@ -95,13 +95,13 @@
       <div class="space-y-4">
         <div>
           <label class="block text-xs font-semibold text-emerald-300 mb-1">ニックネーム</label>
-          <input id="inputNickname" type="text" maxlength="12" placeholder="例: タクト"
+          <input id="inputNickname" type="text" maxlength="12" placeholder="例：なっちゃん"
             class="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-emerald-400" />
         </div>
 
         <button id="btnCreateRoom"
           class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-base shadow-lg transition">
-          新しい部屋を作成して入室
+          新しい部屋を作成
         </button>
 
         <div class="relative flex items-center py-2">
@@ -219,10 +219,10 @@
           </div>
         </div>
 
-        <!-- Bidding UI -->
+        <!-- Call UI -->
         <div id="biddingPanel" class="hidden w-full max-w-2xl bg-slate-950/85 border border-emerald-700/60 rounded-xl p-4 space-y-3">
           <div class="text-xs text-slate-300">
-            最高ビッド: <span id="currentHighBid" class="font-bold text-amber-300">なし</span>
+            コール: <span id="currentHighBid" class="font-bold text-amber-300">なし</span>
           </div>
           <div id="bidControls" class="space-y-3">
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -241,7 +241,7 @@
                 </select>
               </div>
               <button id="btnPlaceBid" class="self-end py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold text-sm transition">
-                ビッドする
+                コールする
               </button>
               <button id="btnPassBid" class="self-end py-2 px-3 rounded-lg bg-slate-700 hover:bg-slate-600 disabled:opacity-40 text-white font-bold text-sm transition">
                 パス
@@ -346,46 +346,38 @@
 
   <!-- Rules Modal -->
   <div id="rulesModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-emerald-700/70 rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4 text-sm text-slate-200">
+    <div class="bg-slate-900 border border-emerald-700/70 rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-5 text-sm text-slate-200">
       <div class="flex items-center justify-between border-b border-slate-700 pb-3">
         <h3 class="text-lg font-bold text-emerald-300">ルール早見表</h3>
         <button id="btnCloseRules" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
       </div>
-      <div class="space-y-3 leading-relaxed">
+      <div class="space-y-4 leading-relaxed">
         <div>
-          <h4 class="font-bold text-white mb-1">1. 人数別ルール</h4>
+          <h4 class="font-bold text-white mb-1.5">1. 人数別ルール</h4>
           <ul class="list-disc pl-5 space-y-1 text-slate-300">
-            <li><strong>4人プレイ:</strong> 各12枚配布・伏せ札4〜6枚・目標セット6〜12。向かいの席がパートナー。せり終了後に宣言者が伏せ札を交換。</li>
-            <li><strong>5人プレイ:</strong> 各10枚配布・伏せ札2〜4枚・目標セット5〜10。せり終了後に宣言者が伏せ札交換＋パートナーを1人指名。</li>
-            <li><strong>6人プレイ:</strong> 各8枚配布・伏せ札4〜6枚・目標セット4〜8。パートナーは席順で交互になる2つ隣と4つ隣。せり終了後に宣言者が伏せ札を交換。</li>
+            <li><strong>4人プレイ:</strong> 各12枚配布・伏せ札4〜6枚・目標セット7〜12。向かいの席がパートナー。コール終了後に宣言者が伏せ札を交換。</li>
+            <li><strong>5人プレイ:</strong> 各10枚配布・伏せ札2〜4枚・目標セット5〜10。コール終了後に宣言者が伏せ札交換＋パートナーを1人指名。</li>
+            <li><strong>6人プレイ:</strong> 各8枚配布・伏せ札4〜6枚・目標セット4〜8。パートナーは席順で交互になる2つ隣と4つ隣。コール終了後に宣言者が伏せ札を交換。</li>
           </ul>
         </div>
         <div>
-          <h4 class="font-bold text-white mb-1">2. せりのスート優先順位</h4>
+          <h4 class="font-bold text-white mb-1.5">2. コールのスート優先順位</h4>
           <p class="text-amber-300 font-semibold">
             スペード ＞ ハート ＞ ダイヤ ＞ クラブ ＞ ノートランプ（NT）
           </p>
           <p class="text-slate-300 mt-1">
-            現在の最高ビッドより<strong>優先順位の低いスート</strong>を宣言する場合は、<strong>目標セット数を上げる</strong>必要があります。
+            現在のコールより<strong>優先順位の低いスート</strong>を宣言する場合は、<strong>目標セット数を上げる</strong>必要があります。
           </p>
         </div>
         <div>
-          <h4 class="font-bold text-white mb-1">3. カードの強さ（パワー順位）</h4>
+          <h4 class="font-bold text-white mb-1.5">3. カードの強さ（パワー順位）</h4>
           <p class="text-amber-300 font-semibold">
             スペードA ＞ 正ジャック（切り札J） ＞ 裏ジャック（切り札と同色別スートのJ） ＞ ジョーカー ＞ 切り札A〜2 ＞ リードスートA〜2 ＞ その他
           </p>
           <ul class="list-disc pl-5 space-y-1 text-slate-300 mt-1">
             <li><strong>ジョーカー:</strong> 場のスートに関係なくいつでも出せる。同じセットに2枚出た場合は<strong>後出し勝ち</strong>。</li>
-            <li><strong>スペード3カウンター:</strong> 出した瞬間に「現在の暫定勝者がジョーカー」である場合のみ、そのスペード3が<strong>絶対最強（スペA等にも勝つ）</strong>になる。</li>
+            <li><strong>スペ３カウンター！！:</strong> 出した瞬間に「現在の暫定勝者がジョーカー」である場合のみ、そのスペード3が<strong>絶対最強（スペA等にも勝つ）</strong>になる。</li>
             <li>※ノートランプ（NT）時は正J・裏J・切り札スートは存在せず、スペードA ＞ ジョーカー ＞ リードスートA〜2 の順。</li>
-          </ul>
-        </div>
-        <div>
-          <h4 class="font-bold text-white mb-1">4. 制限時間・終了条件</h4>
-          <ul class="list-disc pl-5 space-y-1 text-slate-300">
-            <li>せり中・プレイ中ともに1ターンの制限時間は<strong>60秒</strong>。時間切れになると、せりでは自動パス、プレイ中では出せる最弱のカードが自動プレイされます。</li>
-            <li>捨て札交換の制限時間は<strong>3分（180秒）</strong>です。</li>
-            <li>宣言側または防衛側が勝利に必要なセット数を獲得した時点で、手札が残っていてもゲーム終了となります。</li>
           </ul>
         </div>
       </div>
@@ -440,14 +432,14 @@
 
     const SUITS = ["C", "D", "H", "S"];
     const SUIT_SYMBOL = { C: "♣", D: "♦", H: "♥", S: "♠", NT: "NT", JOKER: "🃏" };
-    // Bidding priority: Spade > Heart > Diamond > Club > No Trump
+    // Call priority: Spade > Heart > Diamond > Club > No Trump
     const BID_SUIT_ORDER = { NT: 0, C: 1, D: 2, H: 3, S: 4 };
     const HAND_SUIT_ORDER = { C: 0, D: 1, H: 2, S: 3, NT: 4 };
     const RANK_VALUE = { "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, "9": 9, "10": 10, "J": 11, "Q": 12, "K": 13, "A": 14 };
     const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
     const SAME_COLOR_SUIT = { S: "C", C: "S", H: "D", D: "H" };
     const LEVEL_CONFIG = {
-      4: { min: 6, max: 12, handSize: 12 },
+      4: { min: 7, max: 12, handSize: 12 },
       5: { min: 5, max: 10, handSize: 10 },
       6: { min: 4, max: 8, handSize: 8 }
     };
@@ -753,7 +745,6 @@
         restart: [...(roomData.pauseActionVotes?.restart || [])],
         abort: [...(roomData.pauseActionVotes?.abort || [])]
       };
-      // Remove my previous vote from all options, then add to chosen
       ["resume", "restart", "abort"].forEach((k) => {
         votes[k] = votes[k].filter((uid) => uid !== currentUser.uid);
       });
@@ -1231,7 +1222,7 @@
       const level = Number($("selectBidLevel").value);
       const suit = $("selectBidSuit").value;
       if (roomData.highBid && bidScore(level, suit) <= bidScore(roomData.highBid.level, roomData.highBid.suit)) {
-        showBanner("優先順位（スペード＞ハート＞ダイヤ＞クラブ＞NT）を考慮し、現在の最高ビッドより高いビッドを選択してください。", true);
+        showBanner("優先順位（スペード＞ハート＞ダイヤ＞クラブ＞NT）を考慮し、現在のコールより高いコールを選択してください。", true);
         return;
       }
       await placeBidInternal(activePlayer, level, suit);
@@ -1605,7 +1596,7 @@
 
     function renderGame() {
       const phaseLabels = {
-        bidding: "せり",
+        bidding: "コール",
         kitty: "伏せ札交換",
         playing: "セットプレイ",
         result: "ラウンド結果"
@@ -1764,7 +1755,7 @@
       const nextArea = $("nextTrickArea");
       if (roomData.trickWinner) {
         const winName = roomData.players.find((p) => p.uid === roomData.trickWinner.uid)?.name || "";
-        const extra = roomData.trickWinner.spade3Counter ? "（スペ3カウンター発動！）" : "";
+        const extra = roomData.trickWinner.spade3Counter ? "（スペ３カウンター！！）" : "";
         $("trickWinnerBanner").textContent = `🏆 このセットの勝者: ${winName} ${extra}`;
 
         const nextSetNum = (roomData.attackTricks || 0) + (roomData.defenseTricks || 0) + 2;
