@@ -146,12 +146,9 @@
           <h3 class="text-sm font-bold text-emerald-300">ゲーム設定（ホスト専用）</h3>
           <button id="btnAddBot"
             class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow transition">
-            ＋ 最強Botを追加
+            ＋ CPUを追加
           </button>
         </div>
-        <p class="text-[11px] text-slate-400">
-          ※Botはせりに不参加（常にパス）ですが、トリックプレイ時はスペ3カウンター・チーム連携・最小限勝ちを意識した最強AIで動作します。
-        </p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label class="block text-xs text-slate-400 mb-1">プレイ人数</label>
@@ -188,15 +185,15 @@
         <div class="flex flex-wrap items-center gap-4">
           <div><span class="text-slate-400 text-xs">フェーズ:</span> <span id="infoPhase" class="font-bold text-amber-300"></span></div>
           <div><span class="text-slate-400 text-xs">切り札 / 目標:</span> <span id="infoContract" class="font-bold text-emerald-300"></span></div>
-          <div><span class="text-slate-400 text-xs">デクレアラー:</span> <span id="infoDeclarer" class="font-bold text-white"></span></div>
+          <div><span class="text-slate-400 text-xs">宣言者:</span> <span id="infoDeclarer" class="font-bold text-white"></span></div>
           <div><span class="text-slate-400 text-xs">パートナー:</span> <span id="infoPartners" class="font-bold text-sky-300"></span></div>
         </div>
         <div class="flex items-center gap-3">
           <div class="text-xs bg-emerald-950 px-3 py-1 rounded-full border border-emerald-700">
-            攻撃側トリック: <span id="infoAttackTricks" class="font-bold text-emerald-300">0</span>
+            攻撃側セット: <span id="infoAttackTricks" class="font-bold text-emerald-300">0</span>
           </div>
           <div class="text-xs bg-slate-900 px-3 py-1 rounded-full border border-slate-700">
-            防御側トリック: <span id="infoDefenseTricks" class="font-bold text-rose-300">0</span>
+            防御側セット: <span id="infoDefenseTricks" class="font-bold text-rose-300">0</span>
           </div>
         </div>
       </div>
@@ -206,9 +203,14 @@
 
       <!-- Center Table -->
       <div class="table-felt rounded-2xl p-5 min-h-[260px] flex flex-col items-center justify-center relative">
-        <div id="turnIndicator" class="mb-4 text-sm font-bold px-4 py-1.5 rounded-full bg-slate-950/70 border border-emerald-600/50 text-emerald-200"></div>
+        <div class="flex flex-wrap items-center justify-center gap-3 mb-4">
+          <div id="turnIndicator" class="text-sm font-bold px-4 py-1.5 rounded-full bg-slate-950/70 border border-emerald-600/50 text-emerald-200"></div>
+          <div id="timerDisplay" class="hidden text-sm font-mono font-bold px-3.5 py-1.5 rounded-full bg-slate-950/80 border border-amber-400/60 text-amber-300">
+            残り 60秒
+          </div>
+        </div>
 
-        <!-- Auction / Bidding UI -->
+        <!-- Bidding UI -->
         <div id="biddingPanel" class="hidden w-full max-w-2xl bg-slate-950/85 border border-emerald-700/60 rounded-xl p-4 space-y-3">
           <div class="text-xs text-slate-300">
             最高ビッド: <span id="currentHighBid" class="font-bold text-amber-300">なし</span>
@@ -216,16 +218,16 @@
           <div id="bidControls" class="space-y-3">
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <div>
-                <label class="block text-[11px] text-slate-400 mb-1">目標トリック数</label>
+                <label class="block text-[11px] text-slate-400 mb-1">目標セット数</label>
                 <select id="selectBidLevel" class="w-full px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-sm"></select>
               </div>
               <div>
                 <label class="block text-[11px] text-slate-400 mb-1">切り札スート</label>
                 <select id="selectBidSuit" class="w-full px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-sm">
-                  <option value="C">♣ クラブ</option>
-                  <option value="D">♦ ダイヤ</option>
-                  <option value="H">♥ ハート</option>
                   <option value="S">♠ スペード</option>
+                  <option value="H">♥ ハート</option>
+                  <option value="D">♦ ダイヤ</option>
+                  <option value="C">♣ クラブ</option>
                   <option value="NT">NT ノートランプ</option>
                 </select>
               </div>
@@ -270,12 +272,12 @@
           </div>
         </div>
 
-        <!-- Trick Play Area -->
+        <!-- Set Play Area -->
         <div id="trickPanel" class="hidden w-full flex flex-col items-center">
           <div id="trickCardsArea" class="flex flex-wrap items-center justify-center gap-4 min-h-[130px]"></div>
           <div id="trickWinnerBanner" class="mt-3 text-xs font-bold text-amber-300 min-h-[20px]"></div>
           <button id="btnNextTrick" class="hidden mt-2 px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition">
-            次のトリックへ
+            次のセットへ
           </button>
         </div>
 
@@ -316,26 +318,35 @@
         <div>
           <h4 class="font-bold text-white mb-1">1. 人数別ルール</h4>
           <ul class="list-disc pl-5 space-y-1 text-slate-300">
-            <li><strong>4人プレイ:</strong> 各12枚配布・伏せ札4〜6枚・目標トリック6〜12。向かいの席がパートナー。せり終了後にデクレアラーが伏せ札を交換。</li>
-            <li><strong>5人プレイ:</strong> 各10枚配布・伏せ札2〜4枚・目標トリック5〜10。せり終了後にデクレアラーが伏せ札交換＋パートナーを1人指名。</li>
-            <li><strong>6人プレイ:</strong> 各8枚配布・伏せ札4〜6枚・目標トリック4〜8。パートナーは席順で交互になる2つ隣と4つ隣。せり終了後にデクレアラーが伏せ札を交換。</li>
+            <li><strong>4人プレイ:</strong> 各12枚配布・伏せ札4〜6枚・目標セット6〜12。向かいの席がパートナー。せり終了後に宣言者が伏せ札を交換。</li>
+            <li><strong>5人プレイ:</strong> 各10枚配布・伏せ札2〜4枚・目標セット5〜10。せり終了後に宣言者が伏せ札交換＋パートナーを1人指名。</li>
+            <li><strong>6人プレイ:</strong> 各8枚配布・伏せ札4〜6枚・目標セット4〜8。パートナーは席順で交互になる2つ隣と4つ隣。せり終了後に宣言者が伏せ札を交換。</li>
           </ul>
         </div>
         <div>
-          <h4 class="font-bold text-white mb-1">2. カードの強さ（パワー順位）</h4>
+          <h4 class="font-bold text-white mb-1">2. せりのスート優先順位</h4>
+          <p class="text-amber-300 font-semibold">
+            スペード ＞ ハート ＞ ダイヤ ＞ クラブ ＞ ノートランプ（NT）
+          </p>
+          <p class="text-slate-300 mt-1">
+            現在の最高ビッドより<strong>優先順位の低いスート</strong>を宣言する場合は、<strong>目標セット数を上げる</strong>必要があります。
+          </p>
+        </div>
+        <div>
+          <h4 class="font-bold text-white mb-1">3. カードの強さ（パワー順位）</h4>
           <p class="text-amber-300 font-semibold">
             スペードA ＞ 正ジャック（切り札J） ＞ 裏ジャック（切り札と同色別スートのJ） ＞ ジョーカー ＞ 切り札A〜2 ＞ リードスートA〜2 ＞ その他
           </p>
           <ul class="list-disc pl-5 space-y-1 text-slate-300 mt-1">
-            <li><strong>ジョーカー:</strong> 場のスートに関係なくいつでも出せる。同じトリックに2枚出た場合は<strong>後出し勝ち</strong>。</li>
+            <li><strong>ジョーカー:</strong> 場のスートに関係なくいつでも出せる。同じセットに2枚出た場合は<strong>後出し勝ち</strong>。</li>
             <li><strong>スペード3カウンター:</strong> 出した瞬間に「現在の暫定勝者がジョーカー」である場合のみ、そのスペード3が<strong>絶対最強（スペA等にも勝つ）</strong>になる。</li>
             <li>※ノートランプ（NT）時は正J・裏J・切り札スートは存在せず、スペードA ＞ ジョーカー ＞ リードスートA〜2 の順。</li>
           </ul>
         </div>
         <div>
-          <h4 class="font-bold text-white mb-1">3. Bot（CPU）仕様</h4>
+          <h4 class="font-bold text-white mb-1">4. 制限時間</h4>
           <p class="text-slate-300">
-            Botはせりに参加できません（常にパス）。そのハンデを補うため、トリックプレイではスペ3カウンター・味方保護・最小限の勝利・不要札の処理を行う最強AIで動作します。
+            せり中・プレイ中ともに1ターンの制限時間は<strong>60秒</strong>です。時間切れになると、せりでは自動でパス、プレイ中では出せる中で最も弱いカードが自動プレイされます。
           </p>
         </div>
       </div>
@@ -357,8 +368,8 @@
               <th class="py-2 px-2 text-right">試合</th>
               <th class="py-2 px-2 text-right">勝利</th>
               <th class="py-2 px-2 text-right">勝率</th>
-              <th class="py-2 px-2 text-right">デクレアラー</th>
-              <th class="py-2 pl-2 text-right">累計トリック</th>
+              <th class="py-2 px-2 text-right">宣言者</th>
+              <th class="py-2 pl-2 text-right">累計セット</th>
             </tr>
           </thead>
           <tbody id="statsTableBody" class="divide-y divide-slate-800"></tbody>
@@ -387,7 +398,9 @@
 
     const SUITS = ["C", "D", "H", "S"];
     const SUIT_SYMBOL = { C: "♣", D: "♦", H: "♥", S: "♠", NT: "NT", JOKER: "🃏" };
-    const SUIT_ORDER = { C: 0, D: 1, H: 2, S: 3, NT: 4 };
+    // Bidding priority: Spade > Heart > Diamond > Club > No Trump
+    const BID_SUIT_ORDER = { NT: 0, C: 1, D: 2, H: 3, S: 4 };
+    const HAND_SUIT_ORDER = { C: 0, D: 1, H: 2, S: 3, NT: 4 };
     const RANK_VALUE = { "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, "9": 9, "10": 10, "J": 11, "Q": 12, "K": 13, "A": 14 };
     const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
     const SAME_COLOR_SUIT = { S: "C", C: "S", H: "D", D: "H" };
@@ -396,6 +409,7 @@
       5: { min: 5, max: 10, handSize: 10 },
       6: { min: 4, max: 8, handSize: 8 }
     };
+    const TURN_LIMIT_SEC = 60;
 
     let currentUser = null;
     let currentRoomId = null;
@@ -405,6 +419,8 @@
     let selectedKittyIds = new Set();
     let botTimer = null;
     let isBotActing = false;
+    let countdownInterval = null;
+    let timeoutFiredForKey = null;
 
     const $ = (id) => document.getElementById(id);
 
@@ -447,7 +463,7 @@
         if (card.suit === trump && card.rank === "J") return 998;
         if (card.suit === SAME_COLOR_SUIT[trump] && card.rank === "J") return 997;
       }
-      return SUIT_ORDER[card.suit] * 20 + RANK_VALUE[card.rank];
+      return HAND_SUIT_ORDER[card.suit] * 20 + RANK_VALUE[card.rank];
     }
 
     function isCardRed(card) {
@@ -535,9 +551,113 @@
       return card.suit === leadSuit;
     }
 
-    // ===== Strongest Bot AI =====
+    function getWeakestLegalCard(hand, trickPlays, trump) {
+      const legal = hand.filter((c) => canPlayCard(c, hand, trickPlays));
+      if (legal.length === 0) return null;
+      const leadSuit = determineLeadSuit(trickPlays);
+      legal.sort((a, b) => getBasePower(a, trump, leadSuit || a.suit) - getBasePower(b, trump, leadSuit || b.suit));
+      return legal[0];
+    }
+
+    // ===== Turn Timer =====
+    function stopTurnTimer() {
+      if (countdownInterval) {
+        clearInterval(countdownInterval);
+        countdownInterval = null;
+      }
+    }
+
+    function startTurnTimerUI() {
+      stopTurnTimer();
+      const timerEl = $("timerDisplay");
+      if (
+        !roomData ||
+        (roomData.phase !== "bidding" && roomData.phase !== "playing") ||
+        roomData.trickWinner ||
+        !roomData.turnStartedAt
+      ) {
+        timerEl.classList.add("hidden");
+        return;
+      }
+      timerEl.classList.remove("hidden");
+
+      const updateTimer = () => {
+        if (!roomData || !roomData.turnStartedAt || roomData.trickWinner) {
+          timerEl.classList.add("hidden");
+          stopTurnTimer();
+          return;
+        }
+        const elapsedSec = Math.floor((Date.now() - roomData.turnStartedAt) / 1000);
+        const remaining = Math.max(0, TURN_LIMIT_SEC - elapsedSec);
+        timerEl.textContent = `残り ${remaining}秒`;
+        if (remaining <= 10) {
+          timerEl.className = "text-sm font-mono font-bold px-3.5 py-1.5 rounded-full bg-rose-950/90 border border-rose-400 text-rose-200 animate-pulse";
+        } else {
+          timerEl.className = "text-sm font-mono font-bold px-3.5 py-1.5 rounded-full bg-slate-950/80 border border-amber-400/60 text-amber-300";
+        }
+
+        if (remaining === 0) {
+          const turnKey = `${roomData.phase}_${roomData.turnIndex}_${roomData.turnStartedAt}`;
+          if (timeoutFiredForKey === turnKey) return;
+          const activePlayer = roomData.players[roomData.turnIndex];
+          if (!activePlayer) return;
+          const shouldExecute =
+            currentUser &&
+            (activePlayer.uid === currentUser.uid || (activePlayer.isBot && roomData.hostUid === currentUser.uid));
+          if (shouldExecute) {
+            timeoutFiredForKey = turnKey;
+            handleTurnTimeout(activePlayer);
+          }
+        }
+      };
+
+      updateTimer();
+      countdownInterval = setInterval(updateTimer, 500);
+    }
+
+    async function handleTurnTimeout(activePlayer) {
+      if (!roomData) return;
+      if (roomData.phase === "bidding") {
+        showBanner(`${activePlayer.name} の制限時間が切れたため、自動パスしました。`);
+        await passBidInternal(activePlayer);
+      } else if (roomData.phase === "playing") {
+        const hand = roomData.hands?.[activePlayer.uid] || [];
+        const weakest = getWeakestLegalCard(hand, roomData.currentTrick || [], roomData.trump);
+        if (weakest) {
+          showBanner(`${activePlayer.name} の制限時間が切れたため、最弱カードを自動プレイしました。`);
+          await playCardInternal(activePlayer, weakest);
+        }
+      }
+    }
+
+    // ===== CPU AI =====
     function isAttackTeam(uid, data) {
       return uid === data.declarerUid || (data.partnerUids || []).includes(uid);
+    }
+
+    function pickBestTrumpSuitForBot(hand) {
+      let bestSuit = "S";
+      let bestScore = -1;
+      for (const s of SUITS) {
+        let score = 0;
+        for (const c of hand) {
+          if (c.suit === s) {
+            score += 3;
+            if (c.rank === "J") score += 8;
+            else if (c.rank === "A") score += 5;
+            else if (c.rank === "K") score += 3;
+            else if (c.rank === "Q") score += 2;
+          } else if (c.suit === SAME_COLOR_SUIT[s] && c.rank === "J") {
+            score += 6;
+          }
+          if (c.suit === "S" && c.rank === "A" && s === "S") score += 2;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestSuit = s;
+        }
+      }
+      return bestSuit;
     }
 
     function chooseBestCardForBot(botUid, hand, data) {
@@ -548,42 +668,78 @@
 
       const valueSort = (a, b) => getBasePower(a, trump, a.suit) - getBasePower(b, trump, b.suit);
 
-      // Lead (first to play in trick)
       if (trick.length === 0) {
         const nonTrump = legal.filter((c) => c.suit !== trump && c.suit !== "JOKER" && !(c.suit === "S" && c.rank === "A"));
-        const highNonTrump = nonTrump.filter((c) => RANK_VALUE[c.rank] >= 13); // A/K
+        const highNonTrump = nonTrump.filter((c) => RANK_VALUE[c.rank] >= 13);
         if (highNonTrump.length > 0) return highNonTrump[highNonTrump.length - 1];
-        const lowCards = [...legal].sort(valueSort);
-        return lowCards[0];
+        return [...legal].sort(valueSort)[0];
       }
 
       const provisional = evaluateTrickWinner(trick, trump);
       const sameTeam = isAttackTeam(botUid, data) === isAttackTeam(provisional.uid, data);
 
-      // If teammate is currently winning, dump weakest legal card to preserve strength
       if (sameTeam) {
         return [...legal].sort(valueSort)[0];
       }
 
-      // Evaluate which legal cards can win right now
       const winningCards = legal.filter((card) => {
-        const simulated = [...trick, { uid: botUid, name: "BOT", card }];
+        const simulated = [...trick, { uid: botUid, name: "CPU", card }];
         const res = evaluateTrickWinner(simulated, trump);
         return res && res.uid === botUid;
       });
 
       if (winningCards.length > 0) {
-        // Priority 1: Trigger Spade 3 counter against a winning Joker
         const spade3 = winningCards.find((c) => c.suit === "S" && c.rank === "3");
         if (spade3 && provisional.card.suit === "JOKER") {
           return spade3;
         }
-        // Priority 2: Win with the lowest-power winning card (save Spade A / Jacks / Joker if possible)
         return [...winningCards].sort(valueSort)[0];
       }
 
-      // Cannot win: discard weakest legal card
       return [...legal].sort(valueSort)[0];
+    }
+
+    async function handleBotKitty(botPlayer) {
+      const trump = roomData.trump;
+      const hand = [...(roomData.hands?.[botPlayer.uid] || [])];
+      const kitty = [...(roomData.kitty || [])];
+      const powerKey = (c) => getBasePower(c, trump, c.suit);
+
+      const handSorted = [...hand].sort((a, b) => powerKey(a) - powerKey(b));
+      const kittySorted = [...kitty].sort((a, b) => powerKey(b) - powerKey(a));
+
+      const swaps = [];
+      for (let i = 0; i < Math.min(handSorted.length, kittySorted.length); i++) {
+        if (powerKey(kittySorted[i]) > powerKey(handSorted[i])) {
+          swaps.push({ outCard: handSorted[i], inCard: kittySorted[i] });
+        } else {
+          break;
+        }
+      }
+
+      const outIds = new Set(swaps.map((s) => s.outCard.id));
+      const inIds = new Set(swaps.map((s) => s.inCard.id));
+      const newHand = [...hand.filter((c) => !outIds.has(c.id)), ...swaps.map((s) => s.inCard)];
+      const newKitty = [...kitty.filter((c) => !inIds.has(c.id)), ...swaps.map((s) => s.outCard)];
+
+      let partnerUids = roomData.partnerUids || [];
+      if (roomData.players.length === 5) {
+        const candidates = roomData.players.filter((p) => p.uid !== botPlayer.uid);
+        if (candidates.length > 0) {
+          partnerUids = [candidates[0].uid];
+        }
+      }
+      const declIdx = roomData.players.findIndex((p) => p.uid === botPlayer.uid);
+      await updateDoc(doc(db, "rooms", currentRoomId), {
+        [`hands.${botPlayer.uid}`]: newHand,
+        kitty: newKitty,
+        phase: "playing",
+        partnerUids,
+        turnIndex: declIdx,
+        turnStartedAt: Date.now(),
+        currentTrick: [],
+        trickWinner: null
+      });
     }
 
     function scheduleBotTurn() {
@@ -591,22 +747,37 @@
         clearTimeout(botTimer);
         botTimer = null;
       }
-      if (!roomData || !currentUser || roomData.hostUid !== currentUser.uid || isBotActing) return;
-      if (roomData.phase !== "bidding" && roomData.phase !== "playing") return;
+      if (!roomData || !currentUser || roomData.hostUid !== currentUser.uid) return;
       if (roomData.trickWinner) return;
 
       const activePlayer = roomData.players[roomData.turnIndex];
       if (!activePlayer || !activePlayer.isBot) return;
 
+      if (roomData.phase !== "bidding" && roomData.phase !== "kitty" && roomData.phase !== "playing") return;
+
       botTimer = setTimeout(async () => {
+        if (isBotActing) {
+          scheduleBotTurn();
+          return;
+        }
         if (!roomData || roomData.hostUid !== currentUser.uid) return;
         const ap = roomData.players[roomData.turnIndex];
         if (!ap || !ap.isBot) return;
         isBotActing = true;
         try {
           if (roomData.phase === "bidding") {
-            // Bots always pass (handicap)
-            await passBidInternal(ap);
+            const n = roomData.players.length;
+            const wouldBeAllPass = !roomData.highBid && (roomData.passStreak || 0) >= n - 1;
+            if (wouldBeAllPass) {
+              const cfg = LEVEL_CONFIG[n] || LEVEL_CONFIG[4];
+              const hand = roomData.hands?.[ap.uid] || [];
+              const bestSuit = pickBestTrumpSuitForBot(hand);
+              await placeBidInternal(ap, cfg.min, bestSuit);
+            } else {
+              await passBidInternal(ap);
+            }
+          } else if (roomData.phase === "kitty" && roomData.declarerUid === ap.uid) {
+            await handleBotKitty(ap);
           } else if (roomData.phase === "playing") {
             const hand = roomData.hands?.[ap.uid] || [];
             if (hand.length > 0) {
@@ -614,14 +785,18 @@
               await playCardInternal(ap, bestCard);
             }
           }
+        } catch (err) {
+          console.error("CPU error:", err);
+          showBanner("CPUの操作中にエラーが発生しました: " + err.message, true);
         } finally {
           isBotActing = false;
+          scheduleBotTurn();
         }
       }, 800);
     }
 
     function bidScore(level, suit) {
-      return level * 10 + SUIT_ORDER[suit];
+      return level * 10 + BID_SUIT_ORDER[suit];
     }
 
     function formatBid(bid) {
@@ -671,6 +846,7 @@
         hideBanner();
         roomData = snap.data();
         render();
+        startTurnTimerUI();
         scheduleBotTurn();
       }, (err) => {
         console.error(err);
@@ -701,6 +877,7 @@
         highBid: null,
         passStreak: 0,
         turnIndex: 0,
+        turnStartedAt: null,
         declarerUid: null,
         partnerUids: [],
         trump: null,
@@ -762,8 +939,8 @@
         return;
       }
       const botNum = roomData.players.filter((p) => p.isBot).length + 1;
-      const botUid = `BOT_${Date.now()}_${botNum}`;
-      const botName = `🤖最強Bot${botNum}`;
+      const botUid = `CPU_${Date.now()}_${botNum}`;
+      const botName = `CPU${botNum}`;
       const newPlayers = [...roomData.players, { uid: botUid, name: botName, isBot: true }];
       const newStats = { ...(roomData.stats || {}) };
       newStats[botUid] = { name: botName, games: 0, wins: 0, declarerCount: 0, totalTricks: 0 };
@@ -779,6 +956,7 @@
     async function leaveRoom() {
       if (!currentRoomId || !roomData || !currentUser) return;
       if (botTimer) clearTimeout(botTimer);
+      stopTurnTimer();
       const ref = doc(db, "rooms", currentRoomId);
       const remaining = roomData.players.filter((p) => p.uid !== currentUser.uid);
       const nextHuman = remaining.find((p) => !p.isBot);
@@ -817,7 +995,6 @@
       }
       const kitty = deck.slice(cursor);
       const ref = doc(db, "rooms", currentRoomId);
-      // Start turn at first human player if possible
       const firstHumanIdx = roomData.players.findIndex((p) => !p.isBot);
       await updateDoc(ref, {
         phase: "bidding",
@@ -828,6 +1005,7 @@
         highBid: null,
         passStreak: 0,
         turnIndex: firstHumanIdx >= 0 ? firstHumanIdx : 0,
+        turnStartedAt: Date.now(),
         declarerUid: null,
         partnerUids: [],
         trump: null,
@@ -841,6 +1019,18 @@
       });
     }
 
+    async function placeBidInternal(activePlayer, level, suit) {
+      const newBid = { uid: activePlayer.uid, name: activePlayer.name, level, suit, pass: false };
+      const nextTurn = (roomData.turnIndex + 1) % roomData.players.length;
+      await updateDoc(doc(db, "rooms", currentRoomId), {
+        bids: [...roomData.bids, newBid],
+        highBid: newBid,
+        passStreak: 0,
+        turnIndex: nextTurn,
+        turnStartedAt: Date.now()
+      });
+    }
+
     async function placeBid() {
       if (!roomData || roomData.phase !== "bidding") return;
       const activePlayer = roomData.players[roomData.turnIndex];
@@ -848,17 +1038,10 @@
       const level = Number($("selectBidLevel").value);
       const suit = $("selectBidSuit").value;
       if (roomData.highBid && bidScore(level, suit) <= bidScore(roomData.highBid.level, roomData.highBid.suit)) {
-        showBanner("現在の最高ビッドより高いビッドを選択してください。", true);
+        showBanner("優先順位（スペード＞ハート＞ダイヤ＞クラブ＞NT）を考慮し、現在の最高ビッドより高いビッドを選択してください。", true);
         return;
       }
-      const newBid = { uid: currentUser.uid, name: activePlayer.name, level, suit, pass: false };
-      const nextTurn = (roomData.turnIndex + 1) % roomData.players.length;
-      await updateDoc(doc(db, "rooms", currentRoomId), {
-        bids: [...roomData.bids, newBid],
-        highBid: newBid,
-        passStreak: 0,
-        turnIndex: nextTurn
-      });
+      await placeBidInternal(activePlayer, level, suit);
     }
 
     async function passBidInternal(activePlayer) {
@@ -894,7 +1077,8 @@
           partnerUids,
           trump: roomData.highBid.suit,
           targetTricks: roomData.highBid.level,
-          turnIndex: declIdx
+          turnIndex: declIdx,
+          turnStartedAt: null
         });
         return;
       }
@@ -902,7 +1086,8 @@
       await updateDoc(doc(db, "rooms", currentRoomId), {
         bids: allBids,
         passStreak: newPassStreak,
-        turnIndex: (roomData.turnIndex + 1) % n
+        turnIndex: (roomData.turnIndex + 1) % n,
+        turnStartedAt: Date.now()
       });
     }
 
@@ -955,6 +1140,7 @@
         phase: "playing",
         partnerUids,
         turnIndex: declIdx,
+        turnStartedAt: Date.now(),
         currentTrick: [],
         trickWinner: null
       });
@@ -970,14 +1156,16 @@
         await updateDoc(doc(db, "rooms", currentRoomId), {
           [`hands.${activePlayer.uid}`]: newHand,
           currentTrick: newTrick,
-          turnIndex: (roomData.turnIndex + 1) % n
+          turnIndex: (roomData.turnIndex + 1) % n,
+          turnStartedAt: Date.now()
         });
       } else {
         const winInfo = evaluateTrickWinner(newTrick, roomData.trump);
         await updateDoc(doc(db, "rooms", currentRoomId), {
           [`hands.${activePlayer.uid}`]: newHand,
           currentTrick: newTrick,
-          trickWinner: winInfo
+          trickWinner: winInfo,
+          turnStartedAt: null
         });
       }
     }
@@ -1010,6 +1198,7 @@
           currentTrick: [],
           trickWinner: null,
           turnIndex: winIdx,
+          turnStartedAt: Date.now(),
           attackTricks: newAttack,
           defenseTricks: newDefense,
           trickCounts: newTrickCounts
@@ -1034,6 +1223,7 @@
           phase: "result",
           currentTrick: [],
           trickWinner: null,
+          turnStartedAt: null,
           attackTricks: newAttack,
           defenseTricks: newDefense,
           trickCounts: newTrickCounts,
@@ -1047,6 +1237,7 @@
       if (!roomData || roomData.hostUid !== currentUser.uid) return;
       await updateDoc(doc(db, "rooms", currentRoomId), {
         phase: "waiting",
+        turnStartedAt: null,
         roundResult: null
       });
     }
@@ -1059,6 +1250,7 @@
         $("roomBadge").classList.add("hidden");
         $("btnCopyUrl").classList.add("hidden");
         $("btnStats").classList.add("hidden");
+        stopTurnTimer();
         return;
       }
 
@@ -1071,6 +1263,7 @@
       if (roomData.phase === "waiting") {
         $("waitingView").classList.remove("hidden");
         $("gameView").classList.add("hidden");
+        stopTurnTimer();
         renderWaiting();
       } else {
         $("waitingView").classList.add("hidden");
@@ -1094,14 +1287,14 @@
         const badge = p.uid === roomData.hostUid
           ? '<span class="text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded">HOST</span>'
           : p.isBot
-            ? '<span class="text-[10px] bg-indigo-500/25 text-indigo-200 px-1.5 py-0.5 rounded">AI</span>'
+            ? '<span class="text-[10px] bg-indigo-500/25 text-indigo-200 px-1.5 py-0.5 rounded">CPU</span>'
             : `<span class="text-[10px] text-slate-400">#${idx + 1}</span>`;
         div.innerHTML = `<span class="font-semibold text-white truncate">${p.name}</span><div class="flex items-center gap-1">${badge}</div>`;
         if (isHost && p.isBot) {
           const delBtn = document.createElement("button");
           delBtn.className = "text-rose-400 hover:text-rose-300 text-xs font-bold ml-1";
           delBtn.textContent = "✕";
-          delBtn.title = "Botを削除";
+          delBtn.title = "CPUを削除";
           delBtn.onclick = () => removeBot(p.uid);
           div.lastElementChild.appendChild(delBtn);
         }
@@ -1116,9 +1309,9 @@
 
     function renderGame() {
       const phaseLabels = {
-        bidding: "オークション（せり）",
+        bidding: "せり",
         kitty: "伏せ札交換",
-        playing: "トリックプレイ",
+        playing: "セットプレイ",
         result: "ラウンド結果"
       };
       $("infoPhase").textContent = phaseLabels[roomData.phase] || roomData.phase;
@@ -1147,7 +1340,7 @@
           <div class="flex items-center justify-between gap-1">
             <span class="font-bold text-white truncate">${p.name}</span>
             <div class="flex gap-1">
-              ${isDecl ? '<span class="text-[10px] bg-amber-500/30 text-amber-200 px-1 rounded">D</span>' : ""}
+              ${isDecl ? '<span class="text-[10px] bg-amber-500/30 text-amber-200 px-1 rounded">宣</span>' : ""}
               ${isPart ? '<span class="text-[10px] bg-sky-500/30 text-sky-200 px-1 rounded">P</span>' : ""}
             </div>
           </div>
@@ -1164,7 +1357,7 @@
       $("turnIndicator").textContent = roomData.phase === "result"
         ? "ラウンド終了"
         : roomData.trickWinner
-          ? "トリック確定"
+          ? "セット確定"
           : `${activePlayer?.name || ""} のターン${isMyTurn ? "（あなた）" : ""}`;
 
       $("biddingPanel").classList.toggle("hidden", roomData.phase !== "bidding");
@@ -1188,7 +1381,7 @@
         for (let lv = cfg.min; lv <= cfg.max; lv++) {
           const opt = document.createElement("option");
           opt.value = String(lv);
-          opt.textContent = `${lv} トリック`;
+          opt.textContent = `${lv} セット`;
           sel.appendChild(opt);
         }
       }
@@ -1210,7 +1403,7 @@
 
     function renderKitty() {
       const isDecl = roomData.declarerUid === currentUser.uid;
-      $("kittyStatusText").textContent = isDecl ? "入れ替えるカードを選んで確定してください" : "デクレアラーが伏せ札を確認・交換中です...";
+      $("kittyStatusText").textContent = isDecl ? "入れ替えるカードを選んで確定してください" : "宣言者が伏せ札を確認・交換中です...";
       $("btnSwapKitty").classList.toggle("hidden", !isDecl);
       $("btnConfirmKitty").classList.toggle("hidden", !isDecl);
 
@@ -1274,7 +1467,7 @@
       if (roomData.trickWinner) {
         const winName = roomData.players.find((p) => p.uid === roomData.trickWinner.uid)?.name || "";
         const extra = roomData.trickWinner.spade3Counter ? "（スペ3カウンター発動！）" : "";
-        $("trickWinnerBanner").textContent = `🏆 このトリックの勝者: ${winName} ${extra}`;
+        $("trickWinnerBanner").textContent = `🏆 このセットの勝者: ${winName} ${extra}`;
         $("btnNextTrick").classList.remove("hidden");
       } else {
         $("trickWinnerBanner").textContent = "";
@@ -1286,7 +1479,7 @@
       const r = roomData.roundResult;
       if (!r) return;
       $("resultTitle").textContent = r.attackWon ? "攻撃側チームの勝利！" : "防御側チームの勝利！";
-      $("resultDetail").textContent = `目標 ${r.target} トリックに対し、攻撃側は ${r.attackTricks} トリック獲得（防御側 ${r.defenseTricks} トリック）`;
+      $("resultDetail").textContent = `目標 ${r.target} セットに対し、攻撃側は ${r.attackTricks} セット獲得（防御側 ${r.defenseTricks} セット）`;
       const isHost = roomData.hostUid === currentUser.uid;
       $("resultHostActions").classList.toggle("hidden", !isHost);
     }
