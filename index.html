@@ -375,12 +375,27 @@
             スペードA ＞ 正ジャック（切り札J） ＞ 裏ジャック（切り札と同色別スートのJ） ＞ ジョーカー ＞ 切り札A〜2 ＞ リードスートA〜2 ＞ その他
           </p>
           <ul class="list-disc pl-5 space-y-1 text-slate-300 mt-1">
-            <li><strong>ジョーカー:</strong> 場のスートに関係なくいつでも出せる。同じセットに2枚出た場合は<strong>後出し勝ち</strong>。</li>
+            <li><strong>ジョーカー:</strong> 場のスートに関係なくいつでも出せる。初手に出した場合は好きなスートを宣言してフォローさせることができる。同じセットに2枚出た場合は<strong>後出し勝ち</strong>。</li>
             <li><strong>スペ３カウンター！！:</strong> 出した瞬間に「現在の暫定勝者がジョーカー」である場合のみ、そのスペード3が<strong>絶対最強（スペA等にも勝つ）</strong>になる。</li>
             <li>※ノートランプ（NT）時は正J・裏J・切り札スートは存在せず、スペードA ＞ ジョーカー ＞ リードスートA〜2 の順。</li>
           </ul>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Joker Suit Modal -->
+  <div id="jokerSuitModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-amber-500/70 rounded-2xl max-w-sm w-full p-6 space-y-4 text-center">
+      <h3 class="text-lg font-bold text-amber-300">🃏 初手ジョーカー：スート宣言</h3>
+      <p class="text-xs text-slate-300">このセットのリードスートを選んでください。</p>
+      <div class="grid grid-cols-2 gap-3">
+        <button data-joker-suit="S" class="joker-suit-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-base transition">♠ スペード</button>
+        <button data-joker-suit="H" class="joker-suit-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-rose-400 font-bold text-base transition">♥ ハート</button>
+        <button data-joker-suit="D" class="joker-suit-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-rose-400 font-bold text-base transition">♦ ダイヤ</button>
+        <button data-joker-suit="C" class="joker-suit-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-base transition">♣ クラブ</button>
+      </div>
+      <button id="btnCancelJokerSuit" class="text-xs text-slate-400 hover:text-white underline pt-1">キャンセル</button>
     </div>
   </div>
 
@@ -456,6 +471,7 @@
     let isBotActing = false;
     let countdownInterval = null;
     let timeoutFiredForKey = null;
+    let pendingJokerCard = null;
 
     const $ = (id) => document.getElementById(id);
 
@@ -576,6 +592,10 @@
     }
 
     function determineLeadSuit(trickPlays) {
+      if (!trickPlays || trickPlays.length === 0) return null;
+      if (trickPlays[0].card.suit === "JOKER" && trickPlays[0].declaredSuit) {
+        return trickPlays[0].declaredSuit;
+      }
       for (const p of trickPlays) {
         if (p.card.suit !== "JOKER") return p.card.suit;
       }
@@ -699,8 +719,10 @@
         const hand = roomData.hands?.[activePlayer.uid] || [];
         const weakest = getWeakestLegalCard(hand, roomData.currentTrick || [], roomData.trump);
         if (weakest) {
+          const isLeadJoker = (roomData.currentTrick || []).length === 0 && weakest.suit === "JOKER";
+          const declaredSuit = isLeadJoker ? pickBestTrumpSuitForBot(hand) : null;
           showBanner(`${activePlayer.name} の制限時間が切れたため、最弱カードを自動プレイしました。`);
-          await playCardInternal(activePlayer, weakest);
+          await playCardInternal(activePlayer, weakest, declaredSuit);
         }
       }
     }
@@ -940,7 +962,9 @@
             const hand = roomData.hands?.[ap.uid] || [];
             if (hand.length > 0) {
               const bestCard = chooseBestCardForBot(ap.uid, hand, roomData);
-              await playCardInternal(ap, bestCard);
+              const isLeadJoker = (roomData.currentTrick || []).length === 0 && bestCard.suit === "JOKER";
+              const declaredSuit = isLeadJoker ? pickBestTrumpSuitForBot(hand) : null;
+              await playCardInternal(ap, bestCard, declaredSuit);
             }
           }
         } catch (err) {
@@ -1348,10 +1372,14 @@
       await confirmKittyInternal(currentUser.uid, false);
     }
 
-    async function playCardInternal(activePlayer, card) {
+    async function playCardInternal(activePlayer, card, declaredSuit = null) {
       const hand = roomData.hands[activePlayer.uid] || [];
       const newHand = hand.filter((c) => c.id !== card.id);
-      const newTrick = [...(roomData.currentTrick || []), { uid: activePlayer.uid, name: activePlayer.name, card }];
+      const playObj = { uid: activePlayer.uid, name: activePlayer.name, card };
+      if (card.suit === "JOKER" && declaredSuit) {
+        playObj.declaredSuit = declaredSuit;
+      }
+      const newTrick = [...(roomData.currentTrick || []), playObj];
       const n = roomData.players.length;
 
       if (newTrick.length < n) {
@@ -1385,6 +1413,11 @@
       const myHand = roomData.hands[currentUser.uid] || [];
       if (!canPlayCard(card, myHand, roomData.currentTrick || [])) {
         showBanner("リードスートがある場合はそれを出してください（ジョーカーはいつでも出せます）。", true);
+        return;
+      }
+      if ((roomData.currentTrick || []).length === 0 && card.suit === "JOKER") {
+        pendingJokerCard = card;
+        $("jokerSuitModal").classList.remove("hidden");
         return;
       }
       await playCardInternal(activePlayer, card);
@@ -1749,6 +1782,12 @@
         name.className = "text-xs text-slate-200 font-medium";
         name.textContent = play.name;
         wrap.appendChild(name);
+        if (play.declaredSuit) {
+          const suitTag = document.createElement("span");
+          suitTag.className = "text-[11px] font-bold text-amber-300";
+          suitTag.textContent = `(${SUIT_SYMBOL[play.declaredSuit]} 指定)`;
+          wrap.appendChild(suitTag);
+        }
         area.appendChild(wrap);
       });
 
@@ -1891,6 +1930,26 @@
     $("btnCloseRules").onclick = () => $("rulesModal").classList.add("hidden");
     $("btnStats").onclick = renderStatsModal;
     $("btnCloseStats").onclick = () => $("statsModal").classList.add("hidden");
+
+    document.querySelectorAll(".joker-suit-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        const suit = btn.getAttribute("data-joker-suit");
+        $("jokerSuitModal").classList.add("hidden");
+        if (!pendingJokerCard || !roomData) return;
+        const activePlayer = roomData.players[roomData.turnIndex];
+        if (!activePlayer || activePlayer.uid !== currentUser.uid) {
+          pendingJokerCard = null;
+          return;
+        }
+        const card = pendingJokerCard;
+        pendingJokerCard = null;
+        await playCardInternal(activePlayer, card, suit);
+      };
+    });
+    $("btnCancelJokerSuit").onclick = () => {
+      pendingJokerCard = null;
+      $("jokerSuitModal").classList.add("hidden");
+    };
   </script>
 </body>
 </html>
