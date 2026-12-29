@@ -4,6 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ナポレオン × ブリッジ</title>
+  <meta name="description" content="友達やCPUとブラウザですぐ遊べるオンライン対戦カードゲーム！4〜6人対応。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="ナポレオン × ブリッジ" />
+  <meta property="og:description" content="友達やCPUとブラウザですぐ遊べるオンライン対戦カードゲーム！4〜6人対応。" />
+  <meta property="og:url" content="https://napoleonxbridge.github.io/" />
+  <meta property="og:site_name" content="ナポレオン × ブリッジ" />
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body {
@@ -170,6 +176,10 @@
             </select>
           </div>
         </div>
+        <label class="flex items-center gap-2.5 text-sm text-slate-200 cursor-pointer select-none pt-1">
+          <input id="checkboxRandomizeSeats" type="checkbox" class="w-4 h-4 accent-emerald-500 rounded" />
+          <span>開始ごとに席順をランダムにする</span>
+        </label>
         <button id="btnStartGame"
           class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-400 text-white font-bold transition">
           ゲーム開始
@@ -467,6 +477,7 @@
     let unsubscribeRoom = null;
     let selectedHandIds = new Set();
     let selectedKittyIds = new Set();
+    let selectedSeatIndex = null;
     let botTimer = null;
     let isBotActing = false;
     let countdownInterval = null;
@@ -522,6 +533,15 @@
       return Math.max(0, limit - elapsedSec);
     }
 
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
     function createDeck(jokerCount) {
       const deck = [];
       for (const s of SUITS) {
@@ -532,11 +552,7 @@
       for (let i = 1; i <= jokerCount; i++) {
         deck.push({ id: `JOKER-${i}`, suit: "JOKER", rank: "JK" });
       }
-      for (let i = deck.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [deck[i], deck[j]] = [deck[j], deck[i]];
-      }
-      return deck;
+      return shuffleArray(deck);
     }
 
     function cardSortKey(card, trump) {
@@ -834,6 +850,55 @@
       return bestSuit;
     }
 
+    // Conservative call estimator for CPU
+    function estimateBotCall(hand, playerCount, currentHighBid) {
+      const cfg = LEVEL_CONFIG[playerCount] || LEVEL_CONFIG[4];
+      const bestSuit = pickBestTrumpSuitForBot(hand);
+
+      let est = 0;
+      let trumpCount = 0;
+      let hasSpadeA = false;
+      for (const c of hand) {
+        if (c.suit === "JOKER") {
+          est += 0.9;
+        } else if (c.suit === "S" && c.rank === "A") {
+          hasSpadeA = true;
+          est += 1.0;
+        } else if (c.suit === bestSuit) {
+          trumpCount++;
+          if (c.rank === "J") est += 0.95;
+          else if (c.rank === "A") est += 0.75;
+          else if (c.rank === "K") est += 0.5;
+          else if (c.rank === "Q") est += 0.3;
+        } else if (c.suit === SAME_COLOR_SUIT[bestSuit] && c.rank === "J") {
+          trumpCount++;
+          est += 0.9;
+        } else if (c.rank === "A") {
+          est += 0.55;
+        } else if (c.rank === "K") {
+          est += 0.25;
+        }
+      }
+      // Suit length bonus
+      if (trumpCount >= 4) est += (trumpCount - 3) * 0.55;
+      if (hasSpadeA && bestSuit === "S") est += 0.1;
+
+      // Conservative partner contribution & safety margin (-1)
+      const partnerBonus = playerCount === 6 ? 1.8 : 1.4;
+      const conservativeTarget = Math.floor(est + partnerBonus - 0.85);
+      const maxLevel = Math.min(cfg.max, conservativeTarget);
+
+      if (maxLevel < cfg.min) return null;
+
+      // Choose minimal valid level for bestSuit that exceeds currentHighBid
+      for (let lv = cfg.min; lv <= maxLevel; lv++) {
+        if (!currentHighBid || bidScore(lv, bestSuit) > bidScore(currentHighBid.level, currentHighBid.suit)) {
+          return { level: lv, suit: bestSuit };
+        }
+      }
+      return null;
+    }
+
     function chooseBestCardForBot(botUid, hand, data) {
       const trick = data.currentTrick || [];
       const trump = data.trump;
@@ -947,10 +1012,14 @@
         try {
           if (roomData.phase === "bidding") {
             const n = roomData.players.length;
+            const hand = roomData.hands?.[ap.uid] || [];
             const wouldBeAllPass = !roomData.highBid && (roomData.passStreak || 0) >= n - 1;
-            if (wouldBeAllPass) {
+            const conservativeCall = estimateBotCall(hand, n, roomData.highBid);
+
+            if (conservativeCall) {
+              await placeBidInternal(ap, conservativeCall.level, conservativeCall.suit);
+            } else if (wouldBeAllPass) {
               const cfg = LEVEL_CONFIG[n] || LEVEL_CONFIG[4];
-              const hand = roomData.hands?.[ap.uid] || [];
               const bestSuit = pickBestTrumpSuitForBot(hand);
               await placeBidInternal(ap, cfg.min, bestSuit);
             } else {
@@ -1048,7 +1117,7 @@
         roomId,
         hostUid: currentUser.uid,
         phase: "waiting",
-        settings: { playerCount: 4, jokerCount: 2 },
+        settings: { playerCount: 4, jokerCount: 2, randomizeSeats: false },
         players: [{ uid: currentUser.uid, name: nickname, isBot: false }],
         stats: {
           [currentUser.uid]: { name: nickname, games: 0, wins: 0, declarerCount: 0, totalTricks: 0 }
@@ -1138,8 +1207,27 @@
 
     async function removeBot(botUid) {
       if (!roomData || roomData.hostUid !== currentUser.uid) return;
+      selectedSeatIndex = null;
       const newPlayers = roomData.players.filter((p) => p.uid !== botUid);
       await updateDoc(doc(db, "rooms", currentRoomId), { players: newPlayers });
+    }
+
+    async function swapSeats(idxA, idxB) {
+      if (!roomData || roomData.hostUid !== currentUser.uid) return;
+      if (idxA === idxB || idxA < 0 || idxB < 0 || idxA >= roomData.players.length || idxB >= roomData.players.length) return;
+      const updated = [...roomData.players];
+      [updated[idxA], updated[idxB]] = [updated[idxB], updated[idxA]];
+      selectedSeatIndex = null;
+      await updateDoc(doc(db, "rooms", currentRoomId), { players: updated });
+    }
+
+    async function toggleRandomizeSeats() {
+      if (!roomData || roomData.hostUid !== currentUser.uid) return;
+      const checked = $("checkboxRandomizeSeats").checked;
+      selectedSeatIndex = null;
+      await updateDoc(doc(db, "rooms", currentRoomId), {
+        "settings.randomizeSeats": checked
+      });
     }
 
     async function leaveRoom() {
@@ -1160,6 +1248,7 @@
       }
       currentRoomId = null;
       roomData = null;
+      selectedSeatIndex = null;
       setUrlRoom(null);
       render();
     }
@@ -1168,21 +1257,26 @@
       if (!roomData) return;
       const playerCount = Number(roomData.settings?.playerCount || $("selectPlayerCount").value);
       const jokerCount = Number(roomData.settings?.jokerCount ?? $("selectJokerCount").value);
+      const randomizeSeats = Boolean(roomData.settings?.randomizeSeats);
+      const activePlayers = randomizeSeats ? shuffleArray(roomData.players) : [...roomData.players];
+
       const deck = createDeck(jokerCount);
       const handSize = LEVEL_CONFIG[playerCount].handSize;
       const hands = {};
       const trickCounts = {};
       let cursor = 0;
-      for (const p of roomData.players) {
+      for (const p of activePlayers) {
         hands[p.uid] = deck.slice(cursor, cursor + handSize);
         trickCounts[p.uid] = 0;
         cursor += handSize;
       }
       const kitty = deck.slice(cursor);
-      const firstHumanIdx = roomData.players.findIndex((p) => !p.isBot);
+      const firstHumanIdx = activePlayers.findIndex((p) => !p.isBot);
+      selectedSeatIndex = null;
       await updateDoc(doc(db, "rooms", currentRoomId), {
         phase: "bidding",
-        settings: { playerCount, jokerCount },
+        players: activePlayers,
+        settings: { playerCount, jokerCount, randomizeSeats },
         hands,
         kitty,
         bids: [],
@@ -1219,7 +1313,8 @@
       }
       roomData.settings = {
         playerCount,
-        jokerCount: Number($("selectJokerCount").value)
+        jokerCount: Number($("selectJokerCount").value),
+        randomizeSeats: $("checkboxRandomizeSeats").checked
       };
       await startGameInternal();
     }
@@ -1595,15 +1690,43 @@
     function renderWaiting() {
       $("waitingRoomId").textContent = roomData.roomId;
       const isHost = roomData.hostUid === currentUser.uid;
+      const randomizeSeats = Boolean(roomData.settings?.randomizeSeats);
       $("hostSettingsPanel").classList.toggle("hidden", !isHost);
       $("nonHostWaitingMsg").classList.toggle("hidden", isHost);
       $("waitingCountText").textContent = `${roomData.players.length}人参加中`;
 
+      if (isHost && roomData.settings) {
+        $("selectPlayerCount").value = String(roomData.settings.playerCount || 4);
+        $("selectJokerCount").value = String(roomData.settings.jokerCount ?? 2);
+        $("checkboxRandomizeSeats").checked = randomizeSeats;
+      }
+
+      const canManualSwap = isHost && !randomizeSeats;
       const container = $("waitingPlayers");
       container.innerHTML = "";
       roomData.players.forEach((p, idx) => {
+        const isSelected = canManualSwap && selectedSeatIndex === idx;
         const div = document.createElement("div");
-        div.className = "bg-slate-950/80 border border-emerald-800/60 rounded-lg px-3 py-2 text-sm flex items-center justify-between gap-2";
+        div.className = `bg-slate-950/80 border rounded-lg px-3 py-2 text-sm flex items-center justify-between gap-2 transition ${
+          isSelected
+            ? "border-sky-400 ring-2 ring-sky-400/60 bg-sky-950/50"
+            : "border-emerald-800/60"
+        } ${canManualSwap ? "cursor-pointer hover:border-sky-500/70" : ""}`;
+
+        if (canManualSwap) {
+          div.onclick = async () => {
+            if (selectedSeatIndex === null) {
+              selectedSeatIndex = idx;
+              renderWaiting();
+            } else if (selectedSeatIndex === idx) {
+              selectedSeatIndex = null;
+              renderWaiting();
+            } else {
+              await swapSeats(selectedSeatIndex, idx);
+            }
+          };
+        }
+
         const badge = p.uid === roomData.hostUid
           ? '<span class="text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded">HOST</span>'
           : p.isBot
@@ -1615,16 +1738,14 @@
           delBtn.className = "text-rose-400 hover:text-rose-300 text-xs font-bold ml-1";
           delBtn.textContent = "✕";
           delBtn.title = "CPUを削除";
-          delBtn.onclick = () => removeBot(p.uid);
+          delBtn.onclick = (e) => {
+            e.stopPropagation();
+            removeBot(p.uid);
+          };
           div.lastElementChild.appendChild(delBtn);
         }
         container.appendChild(div);
       });
-
-      if (isHost && roomData.settings) {
-        $("selectPlayerCount").value = String(roomData.settings.playerCount || 4);
-        $("selectJokerCount").value = String(roomData.settings.jokerCount ?? 2);
-      }
     }
 
     function renderGame() {
@@ -1905,6 +2026,7 @@
     $("btnAddBot").onclick = addBot;
     $("btnLeaveRoom").onclick = leaveRoom;
     $("btnStartGame").onclick = startGame;
+    $("checkboxRandomizeSeats").onchange = toggleRandomizeSeats;
     $("btnPlaceBid").onclick = placeBid;
     $("btnPassBid").onclick = passBid;
     $("btnSwapKitty").onclick = swapKitty;
