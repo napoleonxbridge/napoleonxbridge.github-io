@@ -142,7 +142,16 @@
 
       <!-- Host Settings -->
       <div id="hostSettingsPanel" class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 mb-5 space-y-4">
-        <h3 class="text-sm font-bold text-emerald-300">ゲーム設定（ホスト専用）</h3>
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-emerald-300">ゲーム設定（ホスト専用）</h3>
+          <button id="btnAddBot"
+            class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow transition">
+            ＋ 最強Botを追加
+          </button>
+        </div>
+        <p class="text-[11px] text-slate-400">
+          ※Botはせりに不参加（常にパス）ですが、トリックプレイ時はスペ3カウンター・チーム連携・最小限勝ちを意識した最強AIで動作します。
+        </p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label class="block text-xs text-slate-400 mb-1">プレイ人数</label>
@@ -220,10 +229,10 @@
                   <option value="NT">NT ノートランプ</option>
                 </select>
               </div>
-              <button id="btnPlaceBid" class="self-end py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition">
+              <button id="btnPlaceBid" class="self-end py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold text-sm transition">
                 ビッドする
               </button>
-              <button id="btnPassBid" class="self-end py-2 px-3 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm transition">
+              <button id="btnPassBid" class="self-end py-2 px-3 rounded-lg bg-slate-700 hover:bg-slate-600 disabled:opacity-40 text-white font-bold text-sm transition">
                 パス
               </button>
             </div>
@@ -324,9 +333,9 @@
           </ul>
         </div>
         <div>
-          <h4 class="font-bold text-white mb-1">3. 勝利条件</h4>
+          <h4 class="font-bold text-white mb-1">3. Bot（CPU）仕様</h4>
           <p class="text-slate-300">
-            デクレアラー＋パートナーの獲得トリック数が目標以上なら攻撃側チーム全員が勝利、未満なら防御側チーム全員が勝利。
+            Botはせりに参加できません（常にパス）。そのハンデを補うため、トリックプレイではスペ3カウンター・味方保護・最小限の勝利・不要札の処理を行う最強AIで動作します。
           </p>
         </div>
       </div>
@@ -376,7 +385,6 @@
     const auth = getAuth(app);
     const db = getFirestore(app);
 
-    // Constants
     const SUITS = ["C", "D", "H", "S"];
     const SUIT_SYMBOL = { C: "♣", D: "♦", H: "♥", S: "♠", NT: "NT", JOKER: "🃏" };
     const SUIT_ORDER = { C: 0, D: 1, H: 2, S: 3, NT: 4 };
@@ -389,15 +397,15 @@
       6: { min: 4, max: 8, handSize: 8 }
     };
 
-    // State
     let currentUser = null;
     let currentRoomId = null;
     let roomData = null;
     let unsubscribeRoom = null;
     let selectedHandIds = new Set();
     let selectedKittyIds = new Set();
+    let botTimer = null;
+    let isBotActing = false;
 
-    // DOM Elements
     const $ = (id) => document.getElementById(id);
 
     function showBanner(msg, isError = false) {
@@ -415,7 +423,6 @@
       $("statusBanner").classList.add("hidden");
     }
 
-    // Card helpers
     function createDeck(jokerCount) {
       const deck = [];
       for (const s of SUITS) {
@@ -426,7 +433,6 @@
       for (let i = 1; i <= jokerCount; i++) {
         deck.push({ id: `JOKER-${i}`, suit: "JOKER", rank: "JK" });
       }
-      // Fisher-Yates shuffle
       for (let i = deck.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [deck[i], deck[j]] = [deck[j], deck[i]];
@@ -474,10 +480,6 @@
       return div;
     }
 
-    // Sequential Trick Winner Evaluation
-    // Rules:
-    // Spade A > Right Jack (trump J) > Left Jack (same-color J) > Joker (later wins) > Trump A..2 > Lead suit A..2 > Other
-    // Spade 3 becomes absolute strongest ONLY if the current provisional winner is a Joker at the moment Spade 3 is played.
     function getBasePower(card, trump, leadSuit) {
       if (card.suit === "S" && card.rank === "A") return 10000;
       if (trump && trump !== "NT") {
@@ -505,25 +507,16 @@
 
       for (let i = 1; i < trickPlays.length; i++) {
         const current = trickPlays[i];
-
-        // Once Spade 3 counters a winning Joker, it is absolute strongest for the rest of the trick
-        if (winnerIsSpade3Counter) {
-          continue;
-        }
-
-        // Check Spade 3 counter condition: played while provisional winner is a Joker
+        if (winnerIsSpade3Counter) continue;
         if (current.card.suit === "S" && current.card.rank === "3" && winner.card.suit === "JOKER") {
           winner = current;
           winnerIsSpade3Counter = true;
           continue;
         }
-
-        // Two Jokers: later wins
         if (current.card.suit === "JOKER" && winner.card.suit === "JOKER") {
           winner = current;
           continue;
         }
-
         const curPow = getBasePower(current.card, trump, leadSuit);
         const winPow = getBasePower(winner.card, trump, leadSuit);
         if (curPow > winPow) {
@@ -540,6 +533,91 @@
       const hasLeadSuit = hand.some((c) => c.suit === leadSuit);
       if (!hasLeadSuit) return true;
       return card.suit === leadSuit;
+    }
+
+    // ===== Strongest Bot AI =====
+    function isAttackTeam(uid, data) {
+      return uid === data.declarerUid || (data.partnerUids || []).includes(uid);
+    }
+
+    function chooseBestCardForBot(botUid, hand, data) {
+      const trick = data.currentTrick || [];
+      const trump = data.trump;
+      const legal = hand.filter((c) => canPlayCard(c, hand, trick));
+      if (legal.length === 1) return legal[0];
+
+      const valueSort = (a, b) => getBasePower(a, trump, a.suit) - getBasePower(b, trump, b.suit);
+
+      // Lead (first to play in trick)
+      if (trick.length === 0) {
+        const nonTrump = legal.filter((c) => c.suit !== trump && c.suit !== "JOKER" && !(c.suit === "S" && c.rank === "A"));
+        const highNonTrump = nonTrump.filter((c) => RANK_VALUE[c.rank] >= 13); // A/K
+        if (highNonTrump.length > 0) return highNonTrump[highNonTrump.length - 1];
+        const lowCards = [...legal].sort(valueSort);
+        return lowCards[0];
+      }
+
+      const provisional = evaluateTrickWinner(trick, trump);
+      const sameTeam = isAttackTeam(botUid, data) === isAttackTeam(provisional.uid, data);
+
+      // If teammate is currently winning, dump weakest legal card to preserve strength
+      if (sameTeam) {
+        return [...legal].sort(valueSort)[0];
+      }
+
+      // Evaluate which legal cards can win right now
+      const winningCards = legal.filter((card) => {
+        const simulated = [...trick, { uid: botUid, name: "BOT", card }];
+        const res = evaluateTrickWinner(simulated, trump);
+        return res && res.uid === botUid;
+      });
+
+      if (winningCards.length > 0) {
+        // Priority 1: Trigger Spade 3 counter against a winning Joker
+        const spade3 = winningCards.find((c) => c.suit === "S" && c.rank === "3");
+        if (spade3 && provisional.card.suit === "JOKER") {
+          return spade3;
+        }
+        // Priority 2: Win with the lowest-power winning card (save Spade A / Jacks / Joker if possible)
+        return [...winningCards].sort(valueSort)[0];
+      }
+
+      // Cannot win: discard weakest legal card
+      return [...legal].sort(valueSort)[0];
+    }
+
+    function scheduleBotTurn() {
+      if (botTimer) {
+        clearTimeout(botTimer);
+        botTimer = null;
+      }
+      if (!roomData || !currentUser || roomData.hostUid !== currentUser.uid || isBotActing) return;
+      if (roomData.phase !== "bidding" && roomData.phase !== "playing") return;
+      if (roomData.trickWinner) return;
+
+      const activePlayer = roomData.players[roomData.turnIndex];
+      if (!activePlayer || !activePlayer.isBot) return;
+
+      botTimer = setTimeout(async () => {
+        if (!roomData || roomData.hostUid !== currentUser.uid) return;
+        const ap = roomData.players[roomData.turnIndex];
+        if (!ap || !ap.isBot) return;
+        isBotActing = true;
+        try {
+          if (roomData.phase === "bidding") {
+            // Bots always pass (handicap)
+            await passBidInternal(ap);
+          } else if (roomData.phase === "playing") {
+            const hand = roomData.hands?.[ap.uid] || [];
+            if (hand.length > 0) {
+              const bestCard = chooseBestCardForBot(ap.uid, hand, roomData);
+              await playCardInternal(ap, bestCard);
+            }
+          }
+        } finally {
+          isBotActing = false;
+        }
+      }, 800);
     }
 
     function bidScore(level, suit) {
@@ -559,7 +637,6 @@
       return id;
     }
 
-    // URL management
     function setUrlRoom(roomId) {
       const url = new URL(window.location.href);
       if (roomId) url.searchParams.set("room", roomId);
@@ -567,7 +644,6 @@
       window.history.replaceState({}, "", url.toString());
     }
 
-    // Firebase Auth
     onAuthStateChanged(auth, (user) => {
       if (user) {
         currentUser = user;
@@ -582,7 +658,6 @@
       showBanner("Firebase匿名認証に失敗しました。ConsoleのAuthenticationで「匿名」を有効にしてください。", true);
     });
 
-    // Room Subscription
     function subscribeToRoom(roomId) {
       if (unsubscribeRoom) unsubscribeRoom();
       currentRoomId = roomId;
@@ -596,13 +671,13 @@
         hideBanner();
         roomData = snap.data();
         render();
+        scheduleBotTurn();
       }, (err) => {
         console.error(err);
         showBanner("Firestore同期エラー: ルール設定やネットワークを確認してください。", true);
       });
     }
 
-    // Actions: Create / Join / Leave
     async function createRoom() {
       if (!currentUser) {
         showBanner("認証を準備中です。数秒後にもう一度押してください。");
@@ -616,7 +691,7 @@
         hostUid: currentUser.uid,
         phase: "waiting",
         settings: { playerCount: 4, jokerCount: 2 },
-        players: [{ uid: currentUser.uid, name: nickname }],
+        players: [{ uid: currentUser.uid, name: nickname, isBot: false }],
         stats: {
           [currentUser.uid]: { name: nickname, games: 0, wins: 0, declarerCount: 0, totalTricks: 0 }
         },
@@ -665,7 +740,7 @@
           showBanner("このルームは満員（6人）です。", true);
           return;
         }
-        const newPlayers = [...data.players, { uid: currentUser.uid, name: nickname }];
+        const newPlayers = [...data.players, { uid: currentUser.uid, name: nickname, isBot: false }];
         const newStats = { ...(data.stats || {}) };
         if (!newStats[currentUser.uid]) {
           newStats[currentUser.uid] = { name: nickname, games: 0, wins: 0, declarerCount: 0, totalTricks: 0 };
@@ -675,13 +750,41 @@
       subscribeToRoom(roomId);
     }
 
+    async function addBot() {
+      if (!roomData || roomData.hostUid !== currentUser.uid) return;
+      const targetCount = Number($("selectPlayerCount").value);
+      if (roomData.players.length >= 6) {
+        showBanner("最大6人までです。", true);
+        return;
+      }
+      if (roomData.players.length >= targetCount) {
+        showBanner(`現在の設定人数（${targetCount}人）に達しています。人数を増やすかこのまま開始してください。`, true);
+        return;
+      }
+      const botNum = roomData.players.filter((p) => p.isBot).length + 1;
+      const botUid = `BOT_${Date.now()}_${botNum}`;
+      const botName = `🤖最強Bot${botNum}`;
+      const newPlayers = [...roomData.players, { uid: botUid, name: botName, isBot: true }];
+      const newStats = { ...(roomData.stats || {}) };
+      newStats[botUid] = { name: botName, games: 0, wins: 0, declarerCount: 0, totalTricks: 0 };
+      await updateDoc(doc(db, "rooms", currentRoomId), { players: newPlayers, stats: newStats });
+    }
+
+    async function removeBot(botUid) {
+      if (!roomData || roomData.hostUid !== currentUser.uid) return;
+      const newPlayers = roomData.players.filter((p) => p.uid !== botUid);
+      await updateDoc(doc(db, "rooms", currentRoomId), { players: newPlayers });
+    }
+
     async function leaveRoom() {
       if (!currentRoomId || !roomData || !currentUser) return;
+      if (botTimer) clearTimeout(botTimer);
       const ref = doc(db, "rooms", currentRoomId);
       const remaining = roomData.players.filter((p) => p.uid !== currentUser.uid);
+      const nextHuman = remaining.find((p) => !p.isBot);
       const updates = { players: remaining };
-      if (roomData.hostUid === currentUser.uid && remaining.length > 0) {
-        updates.hostUid = remaining[0].uid;
+      if (roomData.hostUid === currentUser.uid && nextHuman) {
+        updates.hostUid = nextHuman.uid;
       }
       await updateDoc(ref, updates);
       if (unsubscribeRoom) {
@@ -694,7 +797,6 @@
       render();
     }
 
-    // Start Game
     async function startGame() {
       if (!roomData || roomData.hostUid !== currentUser.uid) return;
       const playerCount = Number($("selectPlayerCount").value);
@@ -715,6 +817,8 @@
       }
       const kitty = deck.slice(cursor);
       const ref = doc(db, "rooms", currentRoomId);
+      // Start turn at first human player if possible
+      const firstHumanIdx = roomData.players.findIndex((p) => !p.isBot);
       await updateDoc(ref, {
         phase: "bidding",
         settings: { playerCount, jokerCount },
@@ -723,7 +827,7 @@
         bids: [],
         highBid: null,
         passStreak: 0,
-        turnIndex: Math.floor(Math.random() * playerCount),
+        turnIndex: firstHumanIdx >= 0 ? firstHumanIdx : 0,
         declarerUid: null,
         partnerUids: [],
         trump: null,
@@ -737,7 +841,6 @@
       });
     }
 
-    // Bidding
     async function placeBid() {
       if (!roomData || roomData.phase !== "bidding") return;
       const activePlayer = roomData.players[roomData.turnIndex];
@@ -758,23 +861,17 @@
       });
     }
 
-    async function passBid() {
-      if (!roomData || roomData.phase !== "bidding") return;
-      const activePlayer = roomData.players[roomData.turnIndex];
-      if (!activePlayer || activePlayer.uid !== currentUser.uid) return;
-
+    async function passBidInternal(activePlayer) {
       const newPassStreak = (roomData.passStreak || 0) + 1;
-      const newBid = { uid: currentUser.uid, name: activePlayer.name, pass: true };
+      const newBid = { uid: activePlayer.uid, name: activePlayer.name, pass: true };
       const allBids = [...roomData.bids, newBid];
       const n = roomData.players.length;
 
-      // Everyone passed without any bid -> redeal
       if (!roomData.highBid && newPassStreak >= n) {
         await startGame();
         return;
       }
 
-      // Auction ends when everyone except high bidder passed
       if (roomData.highBid && newPassStreak >= n - 1) {
         const declarerUid = roomData.highBid.uid;
         const declIdx = roomData.players.findIndex((p) => p.uid === declarerUid);
@@ -809,7 +906,13 @@
       });
     }
 
-    // Kitty Exchange
+    async function passBid() {
+      if (!roomData || roomData.phase !== "bidding") return;
+      const activePlayer = roomData.players[roomData.turnIndex];
+      if (!activePlayer || activePlayer.uid !== currentUser.uid) return;
+      await passBidInternal(activePlayer);
+    }
+
     async function swapKitty() {
       if (!roomData || roomData.phase !== "kitty" || roomData.declarerUid !== currentUser.uid) return;
       if (selectedHandIds.size === 0 || selectedHandIds.size !== selectedKittyIds.size) {
@@ -857,7 +960,28 @@
       });
     }
 
-    // Play Card
+    async function playCardInternal(activePlayer, card) {
+      const hand = roomData.hands[activePlayer.uid] || [];
+      const newHand = hand.filter((c) => c.id !== card.id);
+      const newTrick = [...(roomData.currentTrick || []), { uid: activePlayer.uid, name: activePlayer.name, card }];
+      const n = roomData.players.length;
+
+      if (newTrick.length < n) {
+        await updateDoc(doc(db, "rooms", currentRoomId), {
+          [`hands.${activePlayer.uid}`]: newHand,
+          currentTrick: newTrick,
+          turnIndex: (roomData.turnIndex + 1) % n
+        });
+      } else {
+        const winInfo = evaluateTrickWinner(newTrick, roomData.trump);
+        await updateDoc(doc(db, "rooms", currentRoomId), {
+          [`hands.${activePlayer.uid}`]: newHand,
+          currentTrick: newTrick,
+          trickWinner: winInfo
+        });
+      }
+    }
+
     async function playCard(card) {
       if (!roomData || roomData.phase !== "playing" || roomData.trickWinner) return;
       const activePlayer = roomData.players[roomData.turnIndex];
@@ -867,31 +991,14 @@
         showBanner("リードスートがある場合はそれを出してください（ジョーカーはいつでも出せます）。", true);
         return;
       }
-      const newHand = myHand.filter((c) => c.id !== card.id);
-      const newTrick = [...(roomData.currentTrick || []), { uid: currentUser.uid, name: activePlayer.name, card }];
-      const n = roomData.players.length;
-
-      if (newTrick.length < n) {
-        await updateDoc(doc(db, "rooms", currentRoomId), {
-          [`hands.${currentUser.uid}`]: newHand,
-          currentTrick: newTrick,
-          turnIndex: (roomData.turnIndex + 1) % n
-        });
-      } else {
-        const winInfo = evaluateTrickWinner(newTrick, roomData.trump);
-        await updateDoc(doc(db, "rooms", currentRoomId), {
-          [`hands.${currentUser.uid}`]: newHand,
-          currentTrick: newTrick,
-          trickWinner: winInfo
-        });
-      }
+      await playCardInternal(activePlayer, card);
     }
 
     async function nextTrick() {
       if (!roomData || !roomData.trickWinner) return;
       const winUid = roomData.trickWinner.uid;
       const winIdx = roomData.players.findIndex((p) => p.uid === winUid);
-      const isAttackWin = winUid === roomData.declarerUid || (roomData.partnerUids || []).includes(winUid);
+      const isAttackWin = isAttackTeam(winUid, roomData);
       const newAttack = (roomData.attackTricks || 0) + (isAttackWin ? 1 : 0);
       const newDefense = (roomData.defenseTricks || 0) + (isAttackWin ? 0 : 1);
       const newTrickCounts = { ...(roomData.trickCounts || {}) };
@@ -908,13 +1015,12 @@
           trickCounts: newTrickCounts
         });
       } else {
-        // Round finished -> update stats
         const attackWon = newAttack >= roomData.targetTricks;
         const newStats = { ...(roomData.stats || {}) };
         for (const p of roomData.players) {
           const s = newStats[p.uid] || { name: p.name, games: 0, wins: 0, declarerCount: 0, totalTricks: 0 };
           const isDecl = p.uid === roomData.declarerUid;
-          const isAttack = isDecl || (roomData.partnerUids || []).includes(p.uid);
+          const isAttack = isAttackTeam(p.uid, roomData);
           const won = isAttack ? attackWon : !attackWon;
           newStats[p.uid] = {
             name: p.name,
@@ -945,7 +1051,6 @@
       });
     }
 
-    // Rendering
     function render() {
       if (!roomData) {
         $("lobbyView").classList.remove("hidden");
@@ -985,10 +1090,21 @@
       container.innerHTML = "";
       roomData.players.forEach((p, idx) => {
         const div = document.createElement("div");
-        div.className = "bg-slate-950/80 border border-emerald-800/60 rounded-lg px-3 py-2 text-sm flex items-center justify-between";
-        div.innerHTML = `<span class="font-semibold text-white truncate">${p.name}</span>${
-          p.uid === roomData.hostUid ? '<span class="text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded ml-1">HOST</span>' : `<span class="text-[10px] text-slate-400">#${idx + 1}</span>`
-        }`;
+        div.className = "bg-slate-950/80 border border-emerald-800/60 rounded-lg px-3 py-2 text-sm flex items-center justify-between gap-2";
+        const badge = p.uid === roomData.hostUid
+          ? '<span class="text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded">HOST</span>'
+          : p.isBot
+            ? '<span class="text-[10px] bg-indigo-500/25 text-indigo-200 px-1.5 py-0.5 rounded">AI</span>'
+            : `<span class="text-[10px] text-slate-400">#${idx + 1}</span>`;
+        div.innerHTML = `<span class="font-semibold text-white truncate">${p.name}</span><div class="flex items-center gap-1">${badge}</div>`;
+        if (isHost && p.isBot) {
+          const delBtn = document.createElement("button");
+          delBtn.className = "text-rose-400 hover:text-rose-300 text-xs font-bold ml-1";
+          delBtn.textContent = "✕";
+          delBtn.title = "Botを削除";
+          delBtn.onclick = () => removeBot(p.uid);
+          div.lastElementChild.appendChild(delBtn);
+        }
         container.appendChild(div);
       });
 
@@ -1016,7 +1132,6 @@
       $("infoAttackTricks").textContent = roomData.attackTricks || 0;
       $("infoDefenseTricks").textContent = roomData.defenseTricks || 0;
 
-      // Players bar
       const pBar = $("gamePlayersBar");
       pBar.innerHTML = "";
       roomData.players.forEach((p, idx) => {
@@ -1029,10 +1144,12 @@
           isTurn ? "bg-emerald-800/80 border-amber-400 shadow-lg" : "bg-slate-950/75 border-slate-800"
         }`;
         card.innerHTML = `
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-1">
             <span class="font-bold text-white truncate">${p.name}</span>
-            ${isDecl ? '<span class="text-[10px] bg-amber-500/30 text-amber-200 px-1 rounded">D</span>' : ""}
-            ${isPart ? '<span class="text-[10px] bg-sky-500/30 text-sky-200 px-1 rounded">P</span>' : ""}
+            <div class="flex gap-1">
+              ${isDecl ? '<span class="text-[10px] bg-amber-500/30 text-amber-200 px-1 rounded">D</span>' : ""}
+              ${isPart ? '<span class="text-[10px] bg-sky-500/30 text-sky-200 px-1 rounded">P</span>' : ""}
+            </div>
           </div>
           <div class="text-slate-400 mt-1 flex justify-between">
             <span>手札 ${handLen}</span>
@@ -1050,7 +1167,6 @@
           ? "トリック確定"
           : `${activePlayer?.name || ""} のターン${isMyTurn ? "（あなた）" : ""}`;
 
-      // Toggle center panels
       $("biddingPanel").classList.toggle("hidden", roomData.phase !== "bidding");
       $("kittyPanel").classList.toggle("hidden", roomData.phase !== "kitty");
       $("trickPanel").classList.toggle("hidden", roomData.phase !== "playing");
@@ -1230,9 +1346,9 @@
       $("statsModal").classList.remove("hidden");
     }
 
-    // Bind Events
     $("btnCreateRoom").onclick = createRoom;
     $("btnJoinRoom").onclick = joinRoom;
+    $("btnAddBot").onclick = addBot;
     $("btnLeaveRoom").onclick = leaveRoom;
     $("btnStartGame").onclick = startGame;
     $("btnPlaceBid").onclick = placeBid;
