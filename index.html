@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ナポレオン × コントラクトブリッジ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background: radial-gradient(circle at top, #14532d 0%, #052e16 55%, #02140a 100%);
+      color: #f8fafc;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+    }
+    .playing-card {
+      width: 68px;
+      height: 98px;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #0f172a;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+      display: inline-flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 5px 6px;
+      user-select: none;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+      border: 2px solid #e2e8f0;
+    }
+    .playing-card.red { color: #dc2626; }
+    .playing-card.joker {
+      background: linear-gradient(135deg, #fef08a 0%, #fde047 50%, #f59e0b 100%);
+      color: #7c2d12;
+      border-color: #d97706;
+    }
+    .playing-card.interactive:hover {
+      transform: translateY(-8px);
+      box-shadow: 0 10px 18px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+    }
+    .playing-card.selected {
+      transform: translateY(-12px);
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.6);
+    }
+    .playing-card.disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .playing-card.disabled:hover {
+      transform: none;
+    }
+    .table-felt {
+      background: radial-gradient(circle, rgba(22, 101, 52, 0.85) 0%, rgba(20, 83, 45, 0.92) 70%, rgba(5, 46, 22, 0.95) 100%);
+      border: 4px solid #3f6212;
+      box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.55);
+    }
+  </style>
+</head>
+<body class="antialiased">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-slate-950/80 backdrop-blur border-b border-emerald-900/60">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <span class="text-xl font-bold tracking-tight text-emerald-300">♠ ナポレオン × ブリッジ</span>
+        <span id="roomBadge" class="hidden text-xs font-mono bg-emerald-900/80 text-emerald-200 px-2.5 py-1 rounded-full border border-emerald-700/60"></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnCopyUrl" class="hidden text-xs bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-medium transition">
+          URLコピー
+        </button>
+        <button id="btnStats" class="hidden text-xs bg-slate-800 hover:bg-slate-700 text-slate-100 px-3 py-1.5 rounded-lg border border-slate-600 font-medium transition">
+          戦績表
+        </button>
+        <button id="btnRules" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-100 px-3 py-1.5 rounded-lg border border-slate-600 font-medium transition">
+          ルール早見表
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6">
+    <!-- Status Banner -->
+    <div id="statusBanner" class="hidden mb-4 px-4 py-2.5 rounded-lg text-sm font-medium bg-amber-500/20 border border-amber-400/50 text-amber-100"></div>
+
+    <!-- Lobby View -->
+    <section id="lobbyView" class="max-w-xl mx-auto mt-6 bg-slate-900/85 border border-emerald-800/70 rounded-2xl p-6 shadow-2xl">
+      <h1 class="text-2xl font-bold text-center text-white mb-2">オンライン対戦ルーム</h1>
+      <p class="text-sm text-slate-300 text-center mb-6">ニックネームを入力して、新しい部屋を作成するか共有URL／ルームIDで参加してください。</p>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-emerald-300 mb-1">ニックネーム</label>
+          <input id="inputNickname" type="text" maxlength="12" placeholder="例: タクト"
+            class="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-emerald-400" />
+        </div>
+
+        <button id="btnCreateRoom"
+          class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-base shadow-lg transition">
+          新しい部屋を作成して入室
+        </button>
+
+        <div class="relative flex items-center py-2">
+          <div class="flex-grow border-t border-slate-700"></div>
+          <span class="flex-shrink mx-3 text-xs text-slate-400">または既存の部屋に参加</span>
+          <div class="flex-grow border-t border-slate-700"></div>
+        </div>
+
+        <div class="flex gap-2">
+          <input id="inputRoomId" type="text" maxlength="10" placeholder="ルームID（例: AB12CD）"
+            class="flex-1 px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white uppercase font-mono focus:outline-none focus:border-emerald-400" />
+          <button id="btnJoinRoom"
+            class="px-5 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold transition">
+            入室
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Waiting Room View -->
+    <section id="waitingView" class="hidden max-w-2xl mx-auto mt-4 bg-slate-900/85 border border-emerald-800/70 rounded-2xl p-6 shadow-2xl">
+      <div class="flex items-start justify-between gap-3 mb-5">
+        <div>
+          <h2 class="text-xl font-bold text-white">プレイヤー待機室</h2>
+          <p class="text-xs text-slate-300 mt-1">ルームID: <span id="waitingRoomId" class="font-mono text-emerald-300 font-bold text-sm"></span></p>
+        </div>
+        <button id="btnLeaveRoom"
+          class="px-3.5 py-1.5 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-semibold shadow transition">
+          退出する
+        </button>
+      </div>
+
+      <!-- Players List -->
+      <div class="mb-6">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold text-emerald-300">参加プレイヤー</span>
+          <span id="waitingCountText" class="text-xs text-slate-300"></span>
+        </div>
+        <div id="waitingPlayers" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+      </div>
+
+      <!-- Host Settings -->
+      <div id="hostSettingsPanel" class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 mb-5 space-y-4">
+        <h3 class="text-sm font-bold text-emerald-300">ゲーム設定（ホスト専用）</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">プレイ人数</label>
+            <select id="selectPlayerCount" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-sm">
+              <option value="4">4人（各12枚 / 伏せ札4〜6枚）</option>
+              <option value="5">5人（各10枚 / 伏せ札2〜4枚 / 指名制）</option>
+              <option value="6">6人（各8枚 / 伏せ札4〜6枚 / 交互ペア）</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">ジョーカーの枚数</label>
+            <select id="selectJokerCount" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-sm">
+              <option value="0">0枚（なし）</option>
+              <option value="1">1枚</option>
+              <option value="2" selected>2枚</option>
+            </select>
+          </div>
+        </div>
+        <button id="btnStartGame"
+          class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-400 text-white font-bold transition">
+          ゲーム開始
+        </button>
+      </div>
+
+      <p id="nonHostWaitingMsg" class="hidden text-center text-sm text-slate-300 py-3">
+        ホストがゲームを開始するのを待っています...
+      </p>
+    </section>
+
+    <!-- Game View -->
+    <section id="gameView" class="hidden space-y-4">
+      <!-- Top Game Info Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-950/75 border border-emerald-800/60 rounded-xl px-4 py-3 text-sm">
+        <div class="flex flex-wrap items-center gap-4">
+          <div><span class="text-slate-400 text-xs">フェーズ:</span> <span id="infoPhase" class="font-bold text-amber-300"></span></div>
+          <div><span class="text-slate-400 text-xs">切り札 / 目標:</span> <span id="infoContract" class="font-bold text-emerald-300"></span></div>
+          <div><span class="text-slate-400 text-xs">デクレアラー:</span> <span id="infoDeclarer" class="font-bold text-white"></span></div>
+          <div><span class="text-slate-400 text-xs">パートナー:</span> <span id="infoPartners" class="font-bold text-sky-300"></span></div>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="text-xs bg-emerald-950 px-3 py-1 rounded-full border border-emerald-700">
+            攻撃側トリック: <span id="infoAttackTricks" class="font-bold text-emerald-300">0</span>
+          </div>
+          <div class="text-xs bg-slate-900 px-3 py-1 rounded-full border border-slate-700">
+            防御側トリック: <span id="infoDefenseTricks" class="font-bold text-rose-300">0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Players Bar -->
+      <div id="gamePlayersBar" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2"></div>
+
+      <!-- Center Table -->
+      <div class="table-felt rounded-2xl p-5 min-h-[260px] flex flex-col items-center justify-center relative">
+        <div id="turnIndicator" class="mb-4 text-sm font-bold px-4 py-1.5 rounded-full bg-slate-950/70 border border-emerald-600/50 text-emerald-200"></div>
+
+        <!-- Auction / Bidding UI -->
+        <div id="biddingPanel" class="hidden w-full max-w-2xl bg-slate-950/85 border border-emerald-700/60 rounded-xl p-4 space-y-3">
+          <div class="text-xs text-slate-300">
+            最高ビッド: <span id="currentHighBid" class="font-bold text-amber-300">なし</span>
+          </div>
+          <div id="bidControls" class="space-y-3">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">目標トリック数</label>
+                <select id="selectBidLevel" class="w-full px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-sm"></select>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">切り札スート</label>
+                <select id="selectBidSuit" class="w-full px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-sm">
+                  <option value="C">♣ クラブ</option>
+                  <option value="D">♦ ダイヤ</option>
+                  <option value="H">♥ ハート</option>
+                  <option value="S">♠ スペード</option>
+                  <option value="NT">NT ノートランプ</option>
+                </select>
+              </div>
+              <button id="btnPlaceBid" class="self-end py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition">
+                ビッドする
+              </button>
+              <button id="btnPassBid" class="self-end py-2 px-3 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm transition">
+                パス
+              </button>
+            </div>
+          </div>
+          <div id="bidHistory" class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-800 max-h-24 overflow-y-auto"></div>
+        </div>
+
+        <!-- Kitty Exchange & Partner Selection UI -->
+        <div id="kittyPanel" class="hidden w-full max-w-3xl bg-slate-950/90 border border-amber-500/60 rounded-xl p-4 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-amber-300">伏せ札交換フェーズ</h3>
+            <span id="kittyStatusText" class="text-xs text-slate-300"></span>
+          </div>
+
+          <div id="partnerSelectRow" class="hidden">
+            <label class="block text-xs text-sky-300 font-semibold mb-1">パートナーを1人指名（5人プレイ）</label>
+            <select id="selectPartnerUid" class="w-full sm:w-64 px-3 py-2 rounded-lg bg-slate-900 border border-sky-600 text-white text-sm"></select>
+          </div>
+
+          <div>
+            <div class="text-xs text-slate-300 mb-2">現在の伏せ札（クリックして手札と入れ替え）</div>
+            <div id="kittyCardsContainer" class="flex flex-wrap gap-2"></div>
+          </div>
+
+          <div class="text-xs text-slate-300">
+            選択中: 手札 <span id="selectedHandCount" class="font-bold text-sky-300">0</span> 枚 / 伏せ札 <span id="selectedKittyCount" class="font-bold text-amber-300">0</span> 枚
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btnSwapKitty" class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-sm transition">
+              選択したカードを入れ替え
+            </button>
+            <button id="btnConfirmKitty" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition">
+              確定してプレイ開始
+            </button>
+          </div>
+        </div>
+
+        <!-- Trick Play Area -->
+        <div id="trickPanel" class="hidden w-full flex flex-col items-center">
+          <div id="trickCardsArea" class="flex flex-wrap items-center justify-center gap-4 min-h-[130px]"></div>
+          <div id="trickWinnerBanner" class="mt-3 text-xs font-bold text-amber-300 min-h-[20px]"></div>
+          <button id="btnNextTrick" class="hidden mt-2 px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition">
+            次のトリックへ
+          </button>
+        </div>
+
+        <!-- Round Result Overlay inside Table -->
+        <div id="resultPanel" class="hidden w-full max-w-xl bg-slate-950/95 border border-emerald-500/70 rounded-2xl p-5 text-center space-y-4">
+          <h3 id="resultTitle" class="text-2xl font-bold text-amber-300"></h3>
+          <p id="resultDetail" class="text-sm text-slate-200"></p>
+          <div id="resultHostActions" class="flex justify-center gap-3 pt-2">
+            <button id="btnNextRound" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition">
+              次のゲームを開始
+            </button>
+            <button id="btnBackToWaiting" class="px-5 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold transition">
+              待機室に戻る
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- My Hand Area -->
+      <div class="bg-slate-950/80 border border-emerald-900/70 rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold text-emerald-300">あなたの手札</span>
+          <span id="handHint" class="text-xs text-slate-400"></span>
+        </div>
+        <div id="myHandContainer" class="flex flex-wrap gap-2 justify-center min-h-[104px]"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Rules Modal -->
+  <div id="rulesModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-emerald-700/70 rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4 text-sm text-slate-200">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+        <h3 class="text-lg font-bold text-emerald-300">ルール早見表</h3>
+        <button id="btnCloseRules" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="space-y-3 leading-relaxed">
+        <div>
+          <h4 class="font-bold text-white mb-1">1. 人数別ルール</h4>
+          <ul class="list-disc pl-5 space-y-1 text-slate-300">
+            <li><strong>4人プレイ:</strong> 各12枚配布・伏せ札4〜6枚・目標トリック6〜12。向かいの席がパートナー。せり終了後にデクレアラーが伏せ札を交換。</li>
+            <li><strong>5人プレイ:</strong> 各10枚配布・伏せ札2〜4枚・目標トリック5〜10。せり終了後にデクレアラーが伏せ札交換＋パートナーを1人指名。</li>
+            <li><strong>6人プレイ:</strong> 各8枚配布・伏せ札4〜6枚・目標トリック4〜8。パートナーは席順で交互になる2つ隣と4つ隣。せり終了後にデクレアラーが伏せ札を交換。</li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="font-bold text-white mb-1">2. カードの強さ（パワー順位）</h4>
+          <p class="text-amber-300 font-semibold">
+            スペードA ＞ 正ジャック（切り札J） ＞ 裏ジャック（切り札と同色別スートのJ） ＞ ジョーカー ＞ 切り札A〜2 ＞ リードスートA〜2 ＞ その他
+          </p>
+          <ul class="list-disc pl-5 space-y-1 text-slate-300 mt-1">
+            <li><strong>ジョーカー:</strong> 場のスートに関係なくいつでも出せる。同じトリックに2枚出た場合は<strong>後出し勝ち</strong>。</li>
+            <li><strong>スペード3カウンター:</strong> 出した瞬間に「現在の暫定勝者がジョーカー」である場合のみ、そのスペード3が<strong>絶対最強（スペA等にも勝つ）</strong>になる。</li>
+            <li>※ノートランプ（NT）時は正J・裏J・切り札スートは存在せず、スペードA ＞ ジョーカー ＞ リードスートA〜2 の順。</li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="font-bold text-white mb-1">3. 勝利条件</h4>
+          <p class="text-slate-300">
+            デクレアラー＋パートナーの獲得トリック数が目標以上なら攻撃側チーム全員が勝利、未満なら防御側チーム全員が勝利。
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stats Modal -->
+  <div id="statsModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-emerald-700/70 rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+        <h3 class="text-lg font-bold text-emerald-300">累計戦績表</h3>
+        <button id="btnCloseStats" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left text-slate-200">
+          <thead class="text-xs text-emerald-300 border-b border-slate-700">
+            <tr>
+              <th class="py-2 pr-3">プレイヤー</th>
+              <th class="py-2 px-2 text-right">試合</th>
+              <th class="py-2 px-2 text-right">勝利</th>
+              <th class="py-2 px-2 text-right">勝率</th>
+              <th class="py-2 px-2 text-right">デクレアラー</th>
+              <th class="py-2 pl-2 text-right">累計トリック</th>
+            </tr>
+          </thead>
+          <tbody id="statsTableBody" class="divide-y divide-slate-800"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDMSignfBL2RlOaR6bg_Kr0O_LIgkg9_J0",
+      authDomain: "napoleon-bridge.firebaseapp.com",
+      projectId: "napoleon-bridge",
+      storageBucket: "napoleon-bridge.firebasestorage.app",
+      messagingSenderId: "290476761612",
+      appId: "1:290476761612:web:83d1738f347d39c9cb4429"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // Constants
+    const SUITS = ["C", "D", "H", "S"];
+    const SUIT_SYMBOL = { C: "♣", D: "♦", H: "♥", S: "♠", NT: "NT", JOKER: "🃏" };
+    const SUIT_ORDER = { C: 0, D: 1, H: 2, S: 3, NT: 4 };
+    const RANK_VALUE = { "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, "9": 9, "10": 10, "J": 11, "Q": 12, "K": 13, "A": 14 };
+    const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
+    const SAME_COLOR_SUIT = { S: "C", C: "S", H: "D", D: "H" };
+    const LEVEL_CONFIG = {
+      4: { min: 6, max: 12, handSize: 12 },
+      5: { min: 5, max: 10, handSize: 10 },
+      6: { min: 4, max: 8, handSize: 8 }
+    };
+
+    // State
+    let currentUser = null;
+    let currentRoomId = null;
+    let roomData = null;
+    let unsubscribeRoom = null;
+    let selectedHandIds = new Set();
+    let selectedKittyIds = new Set();
+
+    // DOM Elements
+    const $ = (id) => document.getElementById(id);
+
+    function showBanner(msg, isError = false) {
+      const el = $("statusBanner");
+      el.textContent = msg;
+      el.className = `mb-4 px-4 py-2.5 rounded-lg text-sm font-medium border ${
+        isError
+          ? "bg-rose-500/20 border-rose-400/60 text-rose-100"
+          : "bg-amber-500/20 border-amber-400/50 text-amber-100"
+      }`;
+      el.classList.remove("hidden");
+    }
+
+    function hideBanner() {
+      $("statusBanner").classList.add("hidden");
+    }
+
+    // Card helpers
+    function createDeck(jokerCount) {
+      const deck = [];
+      for (const s of SUITS) {
+        for (const r of RANKS) {
+          deck.push({ id: `${s}-${r}`, suit: s, rank: r });
+        }
+      }
+      for (let i = 1; i <= jokerCount; i++) {
+        deck.push({ id: `JOKER-${i}`, suit: "JOKER", rank: "JK" });
+      }
+      // Fisher-Yates shuffle
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      return deck;
+    }
+
+    function cardSortKey(card, trump) {
+      if (card.suit === "JOKER") return 1000;
+      if (card.suit === "S" && card.rank === "A") return 999;
+      if (trump && trump !== "NT") {
+        if (card.suit === trump && card.rank === "J") return 998;
+        if (card.suit === SAME_COLOR_SUIT[trump] && card.rank === "J") return 997;
+      }
+      return SUIT_ORDER[card.suit] * 20 + RANK_VALUE[card.rank];
+    }
+
+    function isCardRed(card) {
+      return card.suit === "H" || card.suit === "D";
+    }
+
+    function createCardElement(card, { interactive = false, selected = false, disabled = false, small = false } = {}) {
+      const div = document.createElement("div");
+      div.className = "playing-card";
+      if (card.suit === "JOKER") div.classList.add("joker");
+      else if (isCardRed(card)) div.classList.add("red");
+      if (interactive && !disabled) div.classList.add("interactive");
+      if (selected) div.classList.add("selected");
+      if (disabled) div.classList.add("disabled");
+      if (small) {
+        div.style.width = "58px";
+        div.style.height = "84px";
+      }
+
+      if (card.suit === "JOKER") {
+        div.innerHTML = `<div class="text-[10px] font-bold">JK</div><div class="text-center text-2xl">🃏</div><div class="text-[10px] font-bold text-right">JK</div>`;
+      } else {
+        const sym = SUIT_SYMBOL[card.suit];
+        div.innerHTML = `
+          <div class="text-xs font-bold leading-none">${card.rank}<span class="ml-0.5">${sym}</span></div>
+          <div class="text-center text-xl leading-none">${sym}</div>
+          <div class="text-xs font-bold leading-none text-right rotate-180">${card.rank}<span class="ml-0.5">${sym}</span></div>
+        `;
+      }
+      return div;
+    }
+
+    // Sequential Trick Winner Evaluation
+    // Rules:
+    // Spade A > Right Jack (trump J) > Left Jack (same-color J) > Joker (later wins) > Trump A..2 > Lead suit A..2 > Other
+    // Spade 3 becomes absolute strongest ONLY if the current provisional winner is a Joker at the moment Spade 3 is played.
+    function getBasePower(card, trump, leadSuit) {
+      if (card.suit === "S" && card.rank === "A") return 10000;
+      if (trump && trump !== "NT") {
+        if (card.suit === trump && card.rank === "J") return 9500;
+        if (card.suit === SAME_COLOR_SUIT[trump] && card.rank === "J") return 9000;
+      }
+      if (card.suit === "JOKER") return 8000;
+      if (trump && trump !== "NT" && card.suit === trump) return 500 + RANK_VALUE[card.rank];
+      if (leadSuit && leadSuit !== "JOKER" && card.suit === leadSuit) return 100 + RANK_VALUE[card.rank];
+      return 0;
+    }
+
+    function determineLeadSuit(trickPlays) {
+      for (const p of trickPlays) {
+        if (p.card.suit !== "JOKER") return p.card.suit;
+      }
+      return null;
+    }
+
+    function evaluateTrickWinner(trickPlays, trump) {
+      if (!trickPlays || trickPlays.length === 0) return null;
+      const leadSuit = determineLeadSuit(trickPlays);
+      let winner = trickPlays[0];
+      let winnerIsSpade3Counter = false;
+
+      for (let i = 1; i < trickPlays.length; i++) {
+        const current = trickPlays[i];
+
+        // Once Spade 3 counters a winning Joker, it is absolute strongest for the rest of the trick
+        if (winnerIsSpade3Counter) {
+          continue;
+        }
+
+        // Check Spade 3 counter condition: played while provisional winner is a Joker
+        if (current.card.suit === "S" && current.card.rank === "3" && winner.card.suit === "JOKER") {
+          winner = current;
+          winnerIsSpade3Counter = true;
+          continue;
+        }
+
+        // Two Jokers: later wins
+        if (current.card.suit === "JOKER" && winner.card.suit === "JOKER") {
+          winner = current;
+          continue;
+        }
+
+        const curPow = getBasePower(current.card, trump, leadSuit);
+        const winPow = getBasePower(winner.card, trump, leadSuit);
+        if (curPow > winPow) {
+          winner = current;
+        }
+      }
+      return { uid: winner.uid, card: winner.card, spade3Counter: winnerIsSpade3Counter };
+    }
+
+    function canPlayCard(card, hand, trickPlays) {
+      if (card.suit === "JOKER") return true;
+      const leadSuit = determineLeadSuit(trickPlays);
+      if (!leadSuit) return true;
+      const hasLeadSuit = hand.some((c) => c.suit === leadSuit);
+      if (!hasLeadSuit) return true;
+      return card.suit === leadSuit;
+    }
+
+    function bidScore(level, suit) {
+      return level * 10 + SUIT_ORDER[suit];
+    }
+
+    function formatBid(bid) {
+      if (!bid) return "なし";
+      if (bid.pass) return "パス";
+      return `${bid.level} ${SUIT_SYMBOL[bid.suit]}`;
+    }
+
+    function generateRoomId() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let id = "";
+      for (let i = 0; i < 6; i++) id += chars[Math.floor(Math.random() * chars.length)];
+      return id;
+    }
+
+    // URL management
+    function setUrlRoom(roomId) {
+      const url = new URL(window.location.href);
+      if (roomId) url.searchParams.set("room", roomId);
+      else url.searchParams.delete("room");
+      window.history.replaceState({}, "", url.toString());
+    }
+
+    // Firebase Auth
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        currentUser = user;
+        const params = new URLSearchParams(window.location.search);
+        const r = params.get("room");
+        if (r) $("inputRoomId").value = r.toUpperCase();
+      }
+    });
+
+    signInAnonymously(auth).catch((err) => {
+      console.error(err);
+      showBanner("Firebase匿名認証に失敗しました。ConsoleのAuthenticationで「匿名」を有効にしてください。", true);
+    });
+
+    // Room Subscription
+    function subscribeToRoom(roomId) {
+      if (unsubscribeRoom) unsubscribeRoom();
+      currentRoomId = roomId;
+      setUrlRoom(roomId);
+      const ref = doc(db, "rooms", roomId);
+      unsubscribeRoom = onSnapshot(ref, (snap) => {
+        if (!snap.exists()) {
+          showBanner("ルームが見つかりません。", true);
+          return;
+        }
+        hideBanner();
+        roomData = snap.data();
+        render();
+      }, (err) => {
+        console.error(err);
+        showBanner("Firestore同期エラー: ルール設定やネットワークを確認してください。", true);
+      });
+    }
+
+    // Actions: Create / Join / Leave
+    async function createRoom() {
+      if (!currentUser) {
+        showBanner("認証を準備中です。数秒後にもう一度押してください。");
+        return;
+      }
+      const nickname = $("inputNickname").value.trim() || "プレイヤー1";
+      const roomId = generateRoomId();
+      const ref = doc(db, "rooms", roomId);
+      const initialRoom = {
+        roomId,
+        hostUid: currentUser.uid,
+        phase: "waiting",
+        settings: { playerCount: 4, jokerCount: 2 },
+        players: [{ uid: currentUser.uid, name: nickname }],
+        stats: {
+          [currentUser.uid]: { name: nickname, games: 0, wins: 0, declarerCount: 0, totalTricks: 0 }
+        },
+        hands: {},
+        kitty: [],
+        bids: [],
+        highBid: null,
+        passStreak: 0,
+        turnIndex: 0,
+        declarerUid: null,
+        partnerUids: [],
+        trump: null,
+        targetTricks: 0,
+        currentTrick: [],
+        trickWinner: null,
+        trickCounts: {},
+        attackTricks: 0,
+        defenseTricks: 0,
+        roundResult: null
+      };
+      await setDoc(ref, initialRoom);
+      subscribeToRoom(roomId);
+    }
+
+    async function joinRoom() {
+      if (!currentUser) {
+        showBanner("認証を準備中です。数秒後にもう一度押してください。");
+        return;
+      }
+      const roomId = $("inputRoomId").value.trim().toUpperCase();
+      if (!roomId) {
+        showBanner("ルームIDを入力してください。", true);
+        return;
+      }
+      const nickname = $("inputNickname").value.trim() || "ゲスト";
+      const ref = doc(db, "rooms", roomId);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        showBanner("指定されたルームIDは存在しません。", true);
+        return;
+      }
+      const data = snap.data();
+      const exists = data.players.some((p) => p.uid === currentUser.uid);
+      if (!exists) {
+        if (data.players.length >= 6) {
+          showBanner("このルームは満員（6人）です。", true);
+          return;
+        }
+        const newPlayers = [...data.players, { uid: currentUser.uid, name: nickname }];
+        const newStats = { ...(data.stats || {}) };
+        if (!newStats[currentUser.uid]) {
+          newStats[currentUser.uid] = { name: nickname, games: 0, wins: 0, declarerCount: 0, totalTricks: 0 };
+        }
+        await updateDoc(ref, { players: newPlayers, stats: newStats });
+      }
+      subscribeToRoom(roomId);
+    }
+
+    async function leaveRoom() {
+      if (!currentRoomId || !roomData || !currentUser) return;
+      const ref = doc(db, "rooms", currentRoomId);
+      const remaining = roomData.players.filter((p) => p.uid !== currentUser.uid);
+      const updates = { players: remaining };
+      if (roomData.hostUid === currentUser.uid && remaining.length > 0) {
+        updates.hostUid = remaining[0].uid;
+      }
+      await updateDoc(ref, updates);
+      if (unsubscribeRoom) {
+        unsubscribeRoom();
+        unsubscribeRoom = null;
+      }
+      currentRoomId = null;
+      roomData = null;
+      setUrlRoom(null);
+      render();
+    }
+
+    // Start Game
+    async function startGame() {
+      if (!roomData || roomData.hostUid !== currentUser.uid) return;
+      const playerCount = Number($("selectPlayerCount").value);
+      const jokerCount = Number($("selectJokerCount").value);
+      if (roomData.players.length !== playerCount) {
+        showBanner(`現在は${roomData.players.length}人です。設定（${playerCount}人）と一致してから開始してください。`, true);
+        return;
+      }
+      const deck = createDeck(jokerCount);
+      const handSize = LEVEL_CONFIG[playerCount].handSize;
+      const hands = {};
+      const trickCounts = {};
+      let cursor = 0;
+      for (const p of roomData.players) {
+        hands[p.uid] = deck.slice(cursor, cursor + handSize);
+        trickCounts[p.uid] = 0;
+        cursor += handSize;
+      }
+      const kitty = deck.slice(cursor);
+      const ref = doc(db, "rooms", currentRoomId);
+      await updateDoc(ref, {
+        phase: "bidding",
+        settings: { playerCount, jokerCount },
+        hands,
+        kitty,
+        bids: [],
+        highBid: null,
+        passStreak: 0,
+        turnIndex: Math.floor(Math.random() * playerCount),
+        declarerUid: null,
+        partnerUids: [],
+        trump: null,
+        targetTricks: 0,
+        currentTrick: [],
+        trickWinner: null,
+        trickCounts,
+        attackTricks: 0,
+        defenseTricks: 0,
+        roundResult: null
+      });
+    }
+
+    // Bidding
+    async function placeBid() {
+      if (!roomData || roomData.phase !== "bidding") return;
+      const activePlayer = roomData.players[roomData.turnIndex];
+      if (!activePlayer || activePlayer.uid !== currentUser.uid) return;
+      const level = Number($("selectBidLevel").value);
+      const suit = $("selectBidSuit").value;
+      if (roomData.highBid && bidScore(level, suit) <= bidScore(roomData.highBid.level, roomData.highBid.suit)) {
+        showBanner("現在の最高ビッドより高いビッドを選択してください。", true);
+        return;
+      }
+      const newBid = { uid: currentUser.uid, name: activePlayer.name, level, suit, pass: false };
+      const nextTurn = (roomData.turnIndex + 1) % roomData.players.length;
+      await updateDoc(doc(db, "rooms", currentRoomId), {
+        bids: [...roomData.bids, newBid],
+        highBid: newBid,
+        passStreak: 0,
+        turnIndex: nextTurn
+      });
+    }
+
+    async function passBid() {
+      if (!roomData || roomData.phase !== "bidding") return;
+      const activePlayer = roomData.players[roomData.turnIndex];
+      if (!activePlayer || activePlayer.uid !== currentUser.uid) return;
+
+      const newPassStreak = (roomData.passStreak || 0) + 1;
+      const newBid = { uid: currentUser.uid, name: activePlayer.name, pass: true };
+      const allBids = [...roomData.bids, newBid];
+      const n = roomData.players.length;
+
+      // Everyone passed without any bid -> redeal
+      if (!roomData.highBid && newPassStreak >= n) {
+        await startGame();
+        return;
+      }
+
+      // Auction ends when everyone except high bidder passed
+      if (roomData.highBid && newPassStreak >= n - 1) {
+        const declarerUid = roomData.highBid.uid;
+        const declIdx = roomData.players.findIndex((p) => p.uid === declarerUid);
+        let partnerUids = [];
+        if (n === 4) {
+          partnerUids = [roomData.players[(declIdx + 2) % 4].uid];
+        } else if (n === 6) {
+          partnerUids = [
+            roomData.players[(declIdx + 2) % 6].uid,
+            roomData.players[(declIdx + 4) % 6].uid
+          ];
+        }
+        selectedHandIds.clear();
+        selectedKittyIds.clear();
+        await updateDoc(doc(db, "rooms", currentRoomId), {
+          bids: allBids,
+          passStreak: newPassStreak,
+          phase: "kitty",
+          declarerUid,
+          partnerUids,
+          trump: roomData.highBid.suit,
+          targetTricks: roomData.highBid.level,
+          turnIndex: declIdx
+        });
+        return;
+      }
+
+      await updateDoc(doc(db, "rooms", currentRoomId), {
+        bids: allBids,
+        passStreak: newPassStreak,
+        turnIndex: (roomData.turnIndex + 1) % n
+      });
+    }
+
+    // Kitty Exchange
+    async function swapKitty() {
+      if (!roomData || roomData.phase !== "kitty" || roomData.declarerUid !== currentUser.uid) return;
+      if (selectedHandIds.size === 0 || selectedHandIds.size !== selectedKittyIds.size) {
+        showBanner("手札と伏せ札を同じ枚数ずつ選択してください。", true);
+        return;
+      }
+      const myHand = [...(roomData.hands[currentUser.uid] || [])];
+      const kitty = [...(roomData.kitty || [])];
+
+      const handOut = myHand.filter((c) => selectedHandIds.has(c.id));
+      const handKeep = myHand.filter((c) => !selectedHandIds.has(c.id));
+      const kittyOut = kitty.filter((c) => selectedKittyIds.has(c.id));
+      const kittyKeep = kitty.filter((c) => !selectedKittyIds.has(c.id));
+
+      selectedHandIds.clear();
+      selectedKittyIds.clear();
+
+      await updateDoc(doc(db, "rooms", currentRoomId), {
+        [`hands.${currentUser.uid}`]: [...handKeep, ...kittyOut],
+        kitty: [...kittyKeep, ...handOut]
+      });
+    }
+
+    async function confirmKitty() {
+      if (!roomData || roomData.phase !== "kitty" || roomData.declarerUid !== currentUser.uid) return;
+      const n = roomData.players.length;
+      let partnerUids = roomData.partnerUids || [];
+      if (n === 5) {
+        const chosen = $("selectPartnerUid").value;
+        if (!chosen) {
+          showBanner("パートナーを1人指名してください。", true);
+          return;
+        }
+        partnerUids = [chosen];
+      }
+      const declIdx = roomData.players.findIndex((p) => p.uid === roomData.declarerUid);
+      selectedHandIds.clear();
+      selectedKittyIds.clear();
+      await updateDoc(doc(db, "rooms", currentRoomId), {
+        phase: "playing",
+        partnerUids,
+        turnIndex: declIdx,
+        currentTrick: [],
+        trickWinner: null
+      });
+    }
+
+    // Play Card
+    async function playCard(card) {
+      if (!roomData || roomData.phase !== "playing" || roomData.trickWinner) return;
+      const activePlayer = roomData.players[roomData.turnIndex];
+      if (!activePlayer || activePlayer.uid !== currentUser.uid) return;
+      const myHand = roomData.hands[currentUser.uid] || [];
+      if (!canPlayCard(card, myHand, roomData.currentTrick || [])) {
+        showBanner("リードスートがある場合はそれを出してください（ジョーカーはいつでも出せます）。", true);
+        return;
+      }
+      const newHand = myHand.filter((c) => c.id !== card.id);
+      const newTrick = [...(roomData.currentTrick || []), { uid: currentUser.uid, name: activePlayer.name, card }];
+      const n = roomData.players.length;
+
+      if (newTrick.length < n) {
+        await updateDoc(doc(db, "rooms", currentRoomId), {
+          [`hands.${currentUser.uid}`]: newHand,
+          currentTrick: newTrick,
+          turnIndex: (roomData.turnIndex + 1) % n
+        });
+      } else {
+        const winInfo = evaluateTrickWinner(newTrick, roomData.trump);
+        await updateDoc(doc(db, "rooms", currentRoomId), {
+          [`hands.${currentUser.uid}`]: newHand,
+          currentTrick: newTrick,
+          trickWinner: winInfo
+        });
+      }
+    }
+
+    async function nextTrick() {
+      if (!roomData || !roomData.trickWinner) return;
+      const winUid = roomData.trickWinner.uid;
+      const winIdx = roomData.players.findIndex((p) => p.uid === winUid);
+      const isAttackWin = winUid === roomData.declarerUid || (roomData.partnerUids || []).includes(winUid);
+      const newAttack = (roomData.attackTricks || 0) + (isAttackWin ? 1 : 0);
+      const newDefense = (roomData.defenseTricks || 0) + (isAttackWin ? 0 : 1);
+      const newTrickCounts = { ...(roomData.trickCounts || {}) };
+      newTrickCounts[winUid] = (newTrickCounts[winUid] || 0) + 1;
+
+      const anyCardsLeft = Object.values(roomData.hands || {}).some((h) => h && h.length > 0);
+      if (anyCardsLeft) {
+        await updateDoc(doc(db, "rooms", currentRoomId), {
+          currentTrick: [],
+          trickWinner: null,
+          turnIndex: winIdx,
+          attackTricks: newAttack,
+          defenseTricks: newDefense,
+          trickCounts: newTrickCounts
+        });
+      } else {
+        // Round finished -> update stats
+        const attackWon = newAttack >= roomData.targetTricks;
+        const newStats = { ...(roomData.stats || {}) };
+        for (const p of roomData.players) {
+          const s = newStats[p.uid] || { name: p.name, games: 0, wins: 0, declarerCount: 0, totalTricks: 0 };
+          const isDecl = p.uid === roomData.declarerUid;
+          const isAttack = isDecl || (roomData.partnerUids || []).includes(p.uid);
+          const won = isAttack ? attackWon : !attackWon;
+          newStats[p.uid] = {
+            name: p.name,
+            games: s.games + 1,
+            wins: s.wins + (won ? 1 : 0),
+            declarerCount: s.declarerCount + (isDecl ? 1 : 0),
+            totalTricks: s.totalTricks + (newTrickCounts[p.uid] || 0)
+          };
+        }
+        await updateDoc(doc(db, "rooms", currentRoomId), {
+          phase: "result",
+          currentTrick: [],
+          trickWinner: null,
+          attackTricks: newAttack,
+          defenseTricks: newDefense,
+          trickCounts: newTrickCounts,
+          stats: newStats,
+          roundResult: { attackWon, attackTricks: newAttack, defenseTricks: newDefense, target: roomData.targetTricks }
+        });
+      }
+    }
+
+    async function backToWaiting() {
+      if (!roomData || roomData.hostUid !== currentUser.uid) return;
+      await updateDoc(doc(db, "rooms", currentRoomId), {
+        phase: "waiting",
+        roundResult: null
+      });
+    }
+
+    // Rendering
+    function render() {
+      if (!roomData) {
+        $("lobbyView").classList.remove("hidden");
+        $("waitingView").classList.add("hidden");
+        $("gameView").classList.add("hidden");
+        $("roomBadge").classList.add("hidden");
+        $("btnCopyUrl").classList.add("hidden");
+        $("btnStats").classList.add("hidden");
+        return;
+      }
+
+      $("lobbyView").classList.add("hidden");
+      $("roomBadge").textContent = `ROOM: ${roomData.roomId}`;
+      $("roomBadge").classList.remove("hidden");
+      $("btnCopyUrl").classList.remove("hidden");
+      $("btnStats").classList.remove("hidden");
+
+      if (roomData.phase === "waiting") {
+        $("waitingView").classList.remove("hidden");
+        $("gameView").classList.add("hidden");
+        renderWaiting();
+      } else {
+        $("waitingView").classList.add("hidden");
+        $("gameView").classList.remove("hidden");
+        renderGame();
+      }
+    }
+
+    function renderWaiting() {
+      $("waitingRoomId").textContent = roomData.roomId;
+      const isHost = roomData.hostUid === currentUser.uid;
+      $("hostSettingsPanel").classList.toggle("hidden", !isHost);
+      $("nonHostWaitingMsg").classList.toggle("hidden", isHost);
+      $("waitingCountText").textContent = `${roomData.players.length}人参加中`;
+
+      const container = $("waitingPlayers");
+      container.innerHTML = "";
+      roomData.players.forEach((p, idx) => {
+        const div = document.createElement("div");
+        div.className = "bg-slate-950/80 border border-emerald-800/60 rounded-lg px-3 py-2 text-sm flex items-center justify-between";
+        div.innerHTML = `<span class="font-semibold text-white truncate">${p.name}</span>${
+          p.uid === roomData.hostUid ? '<span class="text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded ml-1">HOST</span>' : `<span class="text-[10px] text-slate-400">#${idx + 1}</span>`
+        }`;
+        container.appendChild(div);
+      });
+
+      if (isHost && roomData.settings) {
+        $("selectPlayerCount").value = String(roomData.settings.playerCount || 4);
+        $("selectJokerCount").value = String(roomData.settings.jokerCount ?? 2);
+      }
+    }
+
+    function renderGame() {
+      const phaseLabels = {
+        bidding: "オークション（せり）",
+        kitty: "伏せ札交換",
+        playing: "トリックプレイ",
+        result: "ラウンド結果"
+      };
+      $("infoPhase").textContent = phaseLabels[roomData.phase] || roomData.phase;
+      $("infoContract").textContent = roomData.trump ? `${roomData.targetTricks} ${SUIT_SYMBOL[roomData.trump]}` : "未定";
+
+      const getName = (uid) => roomData.players.find((p) => p.uid === uid)?.name || "-";
+      $("infoDeclarer").textContent = roomData.declarerUid ? getName(roomData.declarerUid) : "未定";
+      $("infoPartners").textContent = (roomData.partnerUids || []).length > 0
+        ? roomData.partnerUids.map(getName).join(", ")
+        : "未定";
+      $("infoAttackTricks").textContent = roomData.attackTricks || 0;
+      $("infoDefenseTricks").textContent = roomData.defenseTricks || 0;
+
+      // Players bar
+      const pBar = $("gamePlayersBar");
+      pBar.innerHTML = "";
+      roomData.players.forEach((p, idx) => {
+        const isTurn = (roomData.phase === "bidding" || roomData.phase === "playing") && roomData.turnIndex === idx && !roomData.trickWinner;
+        const isDecl = p.uid === roomData.declarerUid;
+        const isPart = (roomData.partnerUids || []).includes(p.uid);
+        const handLen = (roomData.hands?.[p.uid] || []).length;
+        const card = document.createElement("div");
+        card.className = `rounded-xl px-3 py-2 border text-xs ${
+          isTurn ? "bg-emerald-800/80 border-amber-400 shadow-lg" : "bg-slate-950/75 border-slate-800"
+        }`;
+        card.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-white truncate">${p.name}</span>
+            ${isDecl ? '<span class="text-[10px] bg-amber-500/30 text-amber-200 px-1 rounded">D</span>' : ""}
+            ${isPart ? '<span class="text-[10px] bg-sky-500/30 text-sky-200 px-1 rounded">P</span>' : ""}
+          </div>
+          <div class="text-slate-400 mt-1 flex justify-between">
+            <span>手札 ${handLen}</span>
+            <span>獲得 ${roomData.trickCounts?.[p.uid] || 0}</span>
+          </div>
+        `;
+        pBar.appendChild(card);
+      });
+
+      const activePlayer = roomData.players[roomData.turnIndex];
+      const isMyTurn = activePlayer && activePlayer.uid === currentUser.uid;
+      $("turnIndicator").textContent = roomData.phase === "result"
+        ? "ラウンド終了"
+        : roomData.trickWinner
+          ? "トリック確定"
+          : `${activePlayer?.name || ""} のターン${isMyTurn ? "（あなた）" : ""}`;
+
+      // Toggle center panels
+      $("biddingPanel").classList.toggle("hidden", roomData.phase !== "bidding");
+      $("kittyPanel").classList.toggle("hidden", roomData.phase !== "kitty");
+      $("trickPanel").classList.toggle("hidden", roomData.phase !== "playing");
+      $("resultPanel").classList.toggle("hidden", roomData.phase !== "result");
+
+      if (roomData.phase === "bidding") renderBidding(isMyTurn);
+      if (roomData.phase === "kitty") renderKitty();
+      if (roomData.phase === "playing") renderTrick();
+      if (roomData.phase === "result") renderResult();
+
+      renderHand(isMyTurn);
+    }
+
+    function renderBidding(isMyTurn) {
+      const cfg = LEVEL_CONFIG[roomData.players.length] || LEVEL_CONFIG[4];
+      const sel = $("selectBidLevel");
+      if (sel.options.length === 0 || Number(sel.options[0].value) !== cfg.min) {
+        sel.innerHTML = "";
+        for (let lv = cfg.min; lv <= cfg.max; lv++) {
+          const opt = document.createElement("option");
+          opt.value = String(lv);
+          opt.textContent = `${lv} トリック`;
+          sel.appendChild(opt);
+        }
+      }
+      $("currentHighBid").textContent = roomData.highBid ? `${formatBid(roomData.highBid)}（${roomData.highBid.name}）` : "なし";
+      $("btnPlaceBid").disabled = !isMyTurn;
+      $("btnPassBid").disabled = !isMyTurn;
+
+      const hist = $("bidHistory");
+      hist.innerHTML = "";
+      (roomData.bids || []).forEach((b) => {
+        const tag = document.createElement("span");
+        tag.className = `text-[11px] px-2 py-0.5 rounded border ${
+          b.pass ? "bg-slate-800 border-slate-700 text-slate-400" : "bg-emerald-900/70 border-emerald-600 text-emerald-100"
+        }`;
+        tag.textContent = `${b.name}: ${formatBid(b)}`;
+        hist.appendChild(tag);
+      });
+    }
+
+    function renderKitty() {
+      const isDecl = roomData.declarerUid === currentUser.uid;
+      $("kittyStatusText").textContent = isDecl ? "入れ替えるカードを選んで確定してください" : "デクレアラーが伏せ札を確認・交換中です...";
+      $("btnSwapKitty").classList.toggle("hidden", !isDecl);
+      $("btnConfirmKitty").classList.toggle("hidden", !isDecl);
+
+      const needPartnerSelect = isDecl && roomData.players.length === 5;
+      $("partnerSelectRow").classList.toggle("hidden", !needPartnerSelect);
+      if (needPartnerSelect) {
+        const sel = $("selectPartnerUid");
+        const prev = sel.value;
+        sel.innerHTML = "";
+        roomData.players.filter((p) => p.uid !== currentUser.uid).forEach((p) => {
+          const opt = document.createElement("option");
+          opt.value = p.uid;
+          opt.textContent = p.name;
+          sel.appendChild(opt);
+        });
+        if (prev) sel.value = prev;
+      }
+
+      const container = $("kittyCardsContainer");
+      container.innerHTML = "";
+      if (isDecl) {
+        (roomData.kitty || []).forEach((c) => {
+          const el = createCardElement(c, { interactive: true, selected: selectedKittyIds.has(c.id), small: true });
+          el.onclick = () => {
+            if (selectedKittyIds.has(c.id)) selectedKittyIds.delete(c.id);
+            else selectedKittyIds.add(c.id);
+            renderKitty();
+            renderHand(false);
+          };
+          container.appendChild(el);
+        });
+      } else {
+        (roomData.kitty || []).forEach(() => {
+          const back = document.createElement("div");
+          back.className = "playing-card bg-emerald-900 border-emerald-400 text-emerald-200 items-center justify-center";
+          back.style.width = "58px";
+          back.style.height = "84px";
+          back.textContent = "？";
+          container.appendChild(back);
+        });
+      }
+
+      $("selectedHandCount").textContent = selectedHandIds.size;
+      $("selectedKittyCount").textContent = selectedKittyIds.size;
+    }
+
+    function renderTrick() {
+      const area = $("trickCardsArea");
+      area.innerHTML = "";
+      (roomData.currentTrick || []).forEach((play) => {
+        const wrap = document.createElement("div");
+        wrap.className = "flex flex-col items-center gap-1";
+        wrap.appendChild(createCardElement(play.card));
+        const name = document.createElement("span");
+        name.className = "text-xs text-slate-200 font-medium";
+        name.textContent = play.name;
+        wrap.appendChild(name);
+        area.appendChild(wrap);
+      });
+
+      if (roomData.trickWinner) {
+        const winName = roomData.players.find((p) => p.uid === roomData.trickWinner.uid)?.name || "";
+        const extra = roomData.trickWinner.spade3Counter ? "（スペ3カウンター発動！）" : "";
+        $("trickWinnerBanner").textContent = `🏆 このトリックの勝者: ${winName} ${extra}`;
+        $("btnNextTrick").classList.remove("hidden");
+      } else {
+        $("trickWinnerBanner").textContent = "";
+        $("btnNextTrick").classList.add("hidden");
+      }
+    }
+
+    function renderResult() {
+      const r = roomData.roundResult;
+      if (!r) return;
+      $("resultTitle").textContent = r.attackWon ? "攻撃側チームの勝利！" : "防御側チームの勝利！";
+      $("resultDetail").textContent = `目標 ${r.target} トリックに対し、攻撃側は ${r.attackTricks} トリック獲得（防御側 ${r.defenseTricks} トリック）`;
+      const isHost = roomData.hostUid === currentUser.uid;
+      $("resultHostActions").classList.toggle("hidden", !isHost);
+    }
+
+    function renderHand(isMyTurn) {
+      const container = $("myHandContainer");
+      container.innerHTML = "";
+      const rawHand = roomData.hands?.[currentUser.uid] || [];
+      const sorted = [...rawHand].sort((a, b) => cardSortKey(a, roomData.trump) - cardSortKey(b, roomData.trump));
+      const isKittyDecl = roomData.phase === "kitty" && roomData.declarerUid === currentUser.uid;
+      const canPlayNow = roomData.phase === "playing" && isMyTurn && !roomData.trickWinner;
+
+      $("handHint").textContent = isKittyDecl
+        ? "伏せ札と入れ替える手札をクリック"
+        : canPlayNow
+          ? "出すカードをクリック"
+          : "";
+
+      sorted.forEach((c) => {
+        const playable = canPlayNow ? canPlayCard(c, rawHand, roomData.currentTrick || []) : false;
+        const el = createCardElement(c, {
+          interactive: isKittyDecl || playable,
+          selected: isKittyDecl && selectedHandIds.has(c.id),
+          disabled: canPlayNow && !playable
+        });
+        if (isKittyDecl) {
+          el.onclick = () => {
+            if (selectedHandIds.has(c.id)) selectedHandIds.delete(c.id);
+            else selectedHandIds.add(c.id);
+            renderKitty();
+            renderHand(false);
+          };
+        } else if (playable) {
+          el.onclick = () => playCard(c);
+        }
+        container.appendChild(el);
+      });
+    }
+
+    function renderStatsModal() {
+      const tbody = $("statsTableBody");
+      tbody.innerHTML = "";
+      const statsObj = roomData?.stats || {};
+      Object.values(statsObj).forEach((s) => {
+        const rate = s.games > 0 ? Math.round((s.wins / s.games) * 100) : 0;
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td class="py-2 pr-3 font-semibold text-white">${s.name}</td>
+          <td class="py-2 px-2 text-right">${s.games}</td>
+          <td class="py-2 px-2 text-right">${s.wins}</td>
+          <td class="py-2 px-2 text-right">${rate}%</td>
+          <td class="py-2 px-2 text-right">${s.declarerCount}</td>
+          <td class="py-2 pl-2 text-right">${s.totalTricks}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+      $("statsModal").classList.remove("hidden");
+    }
+
+    // Bind Events
+    $("btnCreateRoom").onclick = createRoom;
+    $("btnJoinRoom").onclick = joinRoom;
+    $("btnLeaveRoom").onclick = leaveRoom;
+    $("btnStartGame").onclick = startGame;
+    $("btnPlaceBid").onclick = placeBid;
+    $("btnPassBid").onclick = passBid;
+    $("btnSwapKitty").onclick = swapKitty;
+    $("btnConfirmKitty").onclick = confirmKitty;
+    $("btnNextTrick").onclick = nextTrick;
+    $("btnNextRound").onclick = startGame;
+    $("btnBackToWaiting").onclick = backToWaiting;
+
+    $("btnCopyUrl").onclick = () => {
+      navigator.clipboard.writeText(window.location.href).then(() => {
+        showBanner("共有URLをコピーしました。友達に送信してください。");
+        setTimeout(hideBanner, 2500);
+      });
+    };
+
+    $("btnRules").onclick = () => $("rulesModal").classList.remove("hidden");
+    $("btnCloseRules").onclick = () => $("rulesModal").classList.add("hidden");
+    $("btnStats").onclick = renderStatsModal;
+    $("btnCloseStats").onclick = () => $("statsModal").classList.add("hidden");
+  </script>
+</body>
+</html>
