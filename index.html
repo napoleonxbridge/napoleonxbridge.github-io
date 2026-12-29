@@ -67,6 +67,9 @@
         <span id="roomBadge" class="hidden text-xs font-mono bg-emerald-900/80 text-emerald-200 px-2.5 py-1 rounded-full border border-emerald-700/60"></span>
       </div>
       <div class="flex items-center gap-2">
+        <button id="btnPauseGame" class="hidden text-xs bg-amber-600 hover:bg-amber-500 text-white px-3 py-1.5 rounded-lg font-medium transition">
+          一時停止
+        </button>
         <button id="btnCopyUrl" class="hidden text-xs bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-medium transition">
           URLコピー
         </button>
@@ -190,12 +193,18 @@
         </div>
         <div class="flex items-center gap-3">
           <div class="text-xs bg-emerald-950 px-3 py-1 rounded-full border border-emerald-700">
-            攻撃側セット: <span id="infoAttackTricks" class="font-bold text-emerald-300">0</span>
+            宣言側セット: <span id="infoAttackTricks" class="font-bold text-emerald-300">0</span>
           </div>
           <div class="text-xs bg-slate-900 px-3 py-1 rounded-full border border-slate-700">
-            防御側セット: <span id="infoDefenseTricks" class="font-bold text-rose-300">0</span>
+            防衛側セット: <span id="infoDefenseTricks" class="font-bold text-rose-300">0</span>
           </div>
         </div>
+      </div>
+
+      <!-- Pause Vote Status (when not paused yet) -->
+      <div id="pauseVoteBar" class="hidden bg-amber-950/70 border border-amber-500/50 rounded-xl px-4 py-2 text-xs text-amber-200 flex items-center justify-between gap-2">
+        <span id="pauseVoteStatusText"></span>
+        <button id="btnCancelPauseVote" class="hidden text-amber-300 underline hover:text-white">取消</button>
       </div>
 
       <!-- Players Bar -->
@@ -276,9 +285,12 @@
         <div id="trickPanel" class="hidden w-full flex flex-col items-center">
           <div id="trickCardsArea" class="flex flex-wrap items-center justify-center gap-4 min-h-[130px]"></div>
           <div id="trickWinnerBanner" class="mt-3 text-xs font-bold text-amber-300 min-h-[20px]"></div>
-          <button id="btnNextTrick" class="hidden mt-2 px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition">
-            次のセットへ
-          </button>
+          <div id="nextTrickArea" class="hidden mt-3 flex flex-col items-center gap-2">
+            <button id="btnNextTrick" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-300 text-white font-bold text-sm transition">
+              セット2へ
+            </button>
+            <div id="readyPlayersList" class="flex flex-wrap justify-center gap-1.5 text-[11px]"></div>
+          </div>
         </div>
 
         <!-- Round Result Overlay inside Table -->
@@ -306,6 +318,31 @@
       </div>
     </section>
   </main>
+
+  <!-- Pause Modal (shown when paused === true) -->
+  <div id="pauseModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-amber-500/70 rounded-2xl max-w-md w-full p-6 space-y-5 text-center">
+      <div>
+        <h3 class="text-xl font-bold text-amber-300">⏸ ゲーム一時停止中</h3>
+        <p id="pauseModalSub" class="text-xs text-slate-300 mt-1">半数以上のプレイヤーが同じ項目を選ぶと進みます</p>
+      </div>
+      <div class="space-y-3">
+        <button id="btnPauseResume" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition flex items-center justify-between px-4">
+          <span>▶ 再開</span>
+          <span id="voteCountResume" class="text-xs font-mono bg-emerald-950/60 px-2 py-0.5 rounded">0 / 1</span>
+        </button>
+        <button id="btnPauseRestart" class="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm transition flex items-center justify-between px-4">
+          <span>↻ やりなおし（再配布）</span>
+          <span id="voteCountRestart" class="text-xs font-mono bg-sky-950/60 px-2 py-0.5 rounded">0 / 1</span>
+        </button>
+        <button id="btnPauseAbort" class="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm transition flex items-center justify-between px-4">
+          <span>■ 中断（待機室に戻る）</span>
+          <span id="voteCountAbort" class="text-xs font-mono bg-rose-950/60 px-2 py-0.5 rounded">0 / 1</span>
+        </button>
+      </div>
+      <div id="pauseVotesDetail" class="text-[11px] text-slate-400"></div>
+    </div>
+  </div>
 
   <!-- Rules Modal -->
   <div id="rulesModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
@@ -344,10 +381,12 @@
           </ul>
         </div>
         <div>
-          <h4 class="font-bold text-white mb-1">4. 制限時間</h4>
-          <p class="text-slate-300">
-            せり中・プレイ中ともに1ターンの制限時間は<strong>60秒</strong>です。時間切れになると、せりでは自動でパス、プレイ中では出せる中で最も弱いカードが自動プレイされます。
-          </p>
+          <h4 class="font-bold text-white mb-1">4. 制限時間・終了条件</h4>
+          <ul class="list-disc pl-5 space-y-1 text-slate-300">
+            <li>せり中・プレイ中ともに1ターンの制限時間は<strong>60秒</strong>。時間切れになると、せりでは自動パス、プレイ中では出せる最弱のカードが自動プレイされます。</li>
+            <li>捨て札交換の制限時間は<strong>3分（180秒）</strong>です。</li>
+            <li>宣言側または防衛側が勝利に必要なセット数を獲得した時点で、手札が残っていてもゲーム終了となります。</li>
+          </ul>
         </div>
       </div>
     </div>
@@ -381,7 +420,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
     import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+    import { initializeFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyDMSignfBL2RlOaR6bg_Kr0O_LIgkg9_J0",
@@ -394,7 +433,10 @@
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
-    const db = getFirestore(app);
+    // Force long polling to prevent WebChannel lag in mobile/restricted networks
+    const db = initializeFirestore(app, {
+      experimentalForceLongPolling: true
+    });
 
     const SUITS = ["C", "D", "H", "S"];
     const SUIT_SYMBOL = { C: "♣", D: "♦", H: "♥", S: "♠", NT: "NT", JOKER: "🃏" };
@@ -410,6 +452,7 @@
       6: { min: 4, max: 8, handSize: 8 }
     };
     const TURN_LIMIT_SEC = 60;
+    const KITTY_LIMIT_SEC = 180;
 
     let currentUser = null;
     let currentRoomId = null;
@@ -437,6 +480,38 @@
 
     function hideBanner() {
       $("statusBanner").classList.add("hidden");
+    }
+
+    function getHumanPlayers(data = roomData) {
+      if (!data || !data.players) return [];
+      return data.players.filter((p) => !p.isBot);
+    }
+
+    // Half or more: 2->1, 3->2, 4->2, 5->3, 6->3
+    function getHalfThreshold(data = roomData) {
+      const count = getHumanPlayers(data).length;
+      return Math.max(1, Math.ceil(count / 2));
+    }
+
+    function getCurrentTurnKey(data = roomData) {
+      if (!data) return "";
+      return `${data.phase}_${data.turnIndex}_${(data.bids || []).length}_${data.attackTricks || 0}_${data.defenseTricks || 0}_${(data.currentTrick || []).length}`;
+    }
+
+    function getActiveTimerLimit(data = roomData) {
+      if (!data) return TURN_LIMIT_SEC;
+      return data.phase === "kitty" ? KITTY_LIMIT_SEC : TURN_LIMIT_SEC;
+    }
+
+    function getRemainingSeconds(data = roomData) {
+      if (!data) return TURN_LIMIT_SEC;
+      if (data.paused && typeof data.pausedRemainingSec === "number") {
+        return Math.max(0, data.pausedRemainingSec);
+      }
+      if (!data.turnStartedAt) return getActiveTimerLimit(data);
+      const limit = data.turnDurationSec || getActiveTimerLimit(data);
+      const elapsedSec = Math.floor((Date.now() - data.turnStartedAt) / 1000);
+      return Math.max(0, limit - elapsedSec);
     }
 
     function createDeck(jokerCount) {
@@ -572,9 +647,8 @@
       const timerEl = $("timerDisplay");
       if (
         !roomData ||
-        (roomData.phase !== "bidding" && roomData.phase !== "playing") ||
-        roomData.trickWinner ||
-        !roomData.turnStartedAt
+        (roomData.phase !== "bidding" && roomData.phase !== "kitty" && roomData.phase !== "playing") ||
+        roomData.trickWinner
       ) {
         timerEl.classList.add("hidden");
         return;
@@ -582,13 +656,17 @@
       timerEl.classList.remove("hidden");
 
       const updateTimer = () => {
-        if (!roomData || !roomData.turnStartedAt || roomData.trickWinner) {
+        if (!roomData || roomData.trickWinner) {
           timerEl.classList.add("hidden");
           stopTurnTimer();
           return;
         }
-        const elapsedSec = Math.floor((Date.now() - roomData.turnStartedAt) / 1000);
-        const remaining = Math.max(0, TURN_LIMIT_SEC - elapsedSec);
+        const remaining = getRemainingSeconds(roomData);
+        if (roomData.paused) {
+          timerEl.textContent = `停止中（残 ${remaining}秒）`;
+          timerEl.className = "text-sm font-mono font-bold px-3.5 py-1.5 rounded-full bg-amber-950/90 border border-amber-400 text-amber-200";
+          return;
+        }
         timerEl.textContent = `残り ${remaining}秒`;
         if (remaining <= 10) {
           timerEl.className = "text-sm font-mono font-bold px-3.5 py-1.5 rounded-full bg-rose-950/90 border border-rose-400 text-rose-200 animate-pulse";
@@ -596,10 +674,12 @@
           timerEl.className = "text-sm font-mono font-bold px-3.5 py-1.5 rounded-full bg-slate-950/80 border border-amber-400/60 text-amber-300";
         }
 
-        if (remaining === 0) {
+        if (remaining === 0 && !roomData.paused) {
           const turnKey = `${roomData.phase}_${roomData.turnIndex}_${roomData.turnStartedAt}`;
           if (timeoutFiredForKey === turnKey) return;
-          const activePlayer = roomData.players[roomData.turnIndex];
+          const activePlayer = roomData.phase === "kitty"
+            ? roomData.players.find((p) => p.uid === roomData.declarerUid)
+            : roomData.players[roomData.turnIndex];
           if (!activePlayer) return;
           const shouldExecute =
             currentUser &&
@@ -616,10 +696,13 @@
     }
 
     async function handleTurnTimeout(activePlayer) {
-      if (!roomData) return;
+      if (!roomData || roomData.paused) return;
       if (roomData.phase === "bidding") {
         showBanner(`${activePlayer.name} の制限時間が切れたため、自動パスしました。`);
         await passBidInternal(activePlayer);
+      } else if (roomData.phase === "kitty") {
+        showBanner(`${activePlayer.name} の捨て札交換時間が終了したため、自動確定しました。`);
+        await confirmKittyInternal(activePlayer.uid, true);
       } else if (roomData.phase === "playing") {
         const hand = roomData.hands?.[activePlayer.uid] || [];
         const weakest = getWeakestLegalCard(hand, roomData.currentTrick || [], roomData.trump);
@@ -627,6 +710,84 @@
           showBanner(`${activePlayer.name} の制限時間が切れたため、最弱カードを自動プレイしました。`);
           await playCardInternal(activePlayer, weakest);
         }
+      }
+    }
+
+    // ===== Pause Voting Logic =====
+    async function requestPauseToggle() {
+      if (!roomData || !currentUser) return;
+      if (roomData.paused) return;
+      if (roomData.phase === "waiting" || roomData.phase === "result") return;
+
+      const turnKey = getCurrentTurnKey(roomData);
+      const existing = (roomData.pauseVoteTurnKey === turnKey) ? [...(roomData.pauseVotes || [])] : [];
+      const myVoteIdx = existing.indexOf(currentUser.uid);
+      if (myVoteIdx >= 0) {
+        existing.splice(myVoteIdx, 1);
+      } else {
+        existing.push(currentUser.uid);
+      }
+
+      const threshold = getHalfThreshold(roomData);
+      if (existing.length >= threshold) {
+        const remaining = getRemainingSeconds(roomData);
+        await updateDoc(doc(db, "rooms", currentRoomId), {
+          paused: true,
+          pausedRemainingSec: remaining,
+          pauseVotes: [],
+          pauseVoteTurnKey: "",
+          pauseActionVotes: { resume: [], restart: [], abort: [] }
+        });
+      } else {
+        await updateDoc(doc(db, "rooms", currentRoomId), {
+          pauseVotes: existing,
+          pauseVoteTurnKey: turnKey
+        });
+      }
+    }
+
+    async function votePauseAction(action) {
+      if (!roomData || !roomData.paused || !currentUser) return;
+      const votes = {
+        resume: [...(roomData.pauseActionVotes?.resume || [])],
+        restart: [...(roomData.pauseActionVotes?.restart || [])],
+        abort: [...(roomData.pauseActionVotes?.abort || [])]
+      };
+      // Remove my previous vote from all options, then add to chosen
+      ["resume", "restart", "abort"].forEach((k) => {
+        votes[k] = votes[k].filter((uid) => uid !== currentUser.uid);
+      });
+      votes[action].push(currentUser.uid);
+
+      const threshold = getHalfThreshold(roomData);
+      if (votes[action].length >= threshold) {
+        if (action === "resume") {
+          const rem = typeof roomData.pausedRemainingSec === "number" ? roomData.pausedRemainingSec : getActiveTimerLimit(roomData);
+          await updateDoc(doc(db, "rooms", currentRoomId), {
+            paused: false,
+            turnStartedAt: Date.now(),
+            turnDurationSec: Math.max(1, rem),
+            pausedRemainingSec: null,
+            pauseActionVotes: { resume: [], restart: [], abort: [] }
+          });
+        } else if (action === "restart") {
+          await startGameInternal();
+        } else if (action === "abort") {
+          await updateDoc(doc(db, "rooms", currentRoomId), {
+            phase: "waiting",
+            paused: false,
+            pausedRemainingSec: null,
+            pauseVotes: [],
+            pauseVoteTurnKey: "",
+            pauseActionVotes: { resume: [], restart: [], abort: [] },
+            turnStartedAt: null,
+            roundResult: null
+          });
+        }
+      } else {
+        await updateDoc(doc(db, "rooms", currentRoomId), {
+          pauseActionVotes: votes
+        });
       }
     }
 
@@ -737,8 +898,10 @@
         partnerUids,
         turnIndex: declIdx,
         turnStartedAt: Date.now(),
+        turnDurationSec: TURN_LIMIT_SEC,
         currentTrick: [],
-        trickWinner: null
+        trickWinner: null,
+        readyNextTrickUids: []
       });
     }
 
@@ -748,9 +911,11 @@
         botTimer = null;
       }
       if (!roomData || !currentUser || roomData.hostUid !== currentUser.uid) return;
-      if (roomData.trickWinner) return;
+      if (roomData.paused || roomData.trickWinner) return;
 
-      const activePlayer = roomData.players[roomData.turnIndex];
+      const activePlayer = roomData.phase === "kitty"
+        ? roomData.players.find((p) => p.uid === roomData.declarerUid)
+        : roomData.players[roomData.turnIndex];
       if (!activePlayer || !activePlayer.isBot) return;
 
       if (roomData.phase !== "bidding" && roomData.phase !== "kitty" && roomData.phase !== "playing") return;
@@ -760,8 +925,10 @@
           scheduleBotTurn();
           return;
         }
-        if (!roomData || roomData.hostUid !== currentUser.uid) return;
-        const ap = roomData.players[roomData.turnIndex];
+        if (!roomData || roomData.paused || roomData.hostUid !== currentUser.uid) return;
+        const ap = roomData.phase === "kitty"
+          ? roomData.players.find((p) => p.uid === roomData.declarerUid)
+          : roomData.players[roomData.turnIndex];
         if (!ap || !ap.isBot) return;
         isBotActing = true;
         try {
@@ -878,12 +1045,19 @@
         passStreak: 0,
         turnIndex: 0,
         turnStartedAt: null,
+        turnDurationSec: TURN_LIMIT_SEC,
+        paused: false,
+        pausedRemainingSec: null,
+        pauseVotes: [],
+        pauseVoteTurnKey: "",
+        pauseActionVotes: { resume: [], restart: [], abort: [] },
         declarerUid: null,
         partnerUids: [],
         trump: null,
         targetTricks: 0,
         currentTrick: [],
         trickWinner: null,
+        readyNextTrickUids: [],
         trickCounts: {},
         attackTricks: 0,
         defenseTricks: 0,
@@ -975,14 +1149,10 @@
       render();
     }
 
-    async function startGame() {
-      if (!roomData || roomData.hostUid !== currentUser.uid) return;
-      const playerCount = Number($("selectPlayerCount").value);
-      const jokerCount = Number($("selectJokerCount").value);
-      if (roomData.players.length !== playerCount) {
-        showBanner(`現在は${roomData.players.length}人です。設定（${playerCount}人）と一致してから開始してください。`, true);
-        return;
-      }
+    async function startGameInternal() {
+      if (!roomData) return;
+      const playerCount = Number(roomData.settings?.playerCount || $("selectPlayerCount").value);
+      const jokerCount = Number(roomData.settings?.jokerCount ?? $("selectJokerCount").value);
       const deck = createDeck(jokerCount);
       const handSize = LEVEL_CONFIG[playerCount].handSize;
       const hands = {};
@@ -994,9 +1164,8 @@
         cursor += handSize;
       }
       const kitty = deck.slice(cursor);
-      const ref = doc(db, "rooms", currentRoomId);
       const firstHumanIdx = roomData.players.findIndex((p) => !p.isBot);
-      await updateDoc(ref, {
+      await updateDoc(doc(db, "rooms", currentRoomId), {
         phase: "bidding",
         settings: { playerCount, jokerCount },
         hands,
@@ -1006,17 +1175,38 @@
         passStreak: 0,
         turnIndex: firstHumanIdx >= 0 ? firstHumanIdx : 0,
         turnStartedAt: Date.now(),
+        turnDurationSec: TURN_LIMIT_SEC,
+        paused: false,
+        pausedRemainingSec: null,
+        pauseVotes: [],
+        pauseVoteTurnKey: "",
+        pauseActionVotes: { resume: [], restart: [], abort: [] },
         declarerUid: null,
         partnerUids: [],
         trump: null,
         targetTricks: 0,
         currentTrick: [],
         trickWinner: null,
+        readyNextTrickUids: [],
         trickCounts,
         attackTricks: 0,
         defenseTricks: 0,
         roundResult: null
       });
+    }
+
+    async function startGame() {
+      if (!roomData || roomData.hostUid !== currentUser.uid) return;
+      const playerCount = Number($("selectPlayerCount").value);
+      if (roomData.players.length !== playerCount) {
+        showBanner(`現在は${roomData.players.length}人です。設定（${playerCount}人）と一致してから開始してください。`, true);
+        return;
+      }
+      roomData.settings = {
+        playerCount,
+        jokerCount: Number($("selectJokerCount").value)
+      };
+      await startGameInternal();
     }
 
     async function placeBidInternal(activePlayer, level, suit) {
@@ -1027,12 +1217,15 @@
         highBid: newBid,
         passStreak: 0,
         turnIndex: nextTurn,
-        turnStartedAt: Date.now()
+        turnStartedAt: Date.now(),
+        turnDurationSec: TURN_LIMIT_SEC,
+        pauseVotes: [],
+        pauseVoteTurnKey: ""
       });
     }
 
     async function placeBid() {
-      if (!roomData || roomData.phase !== "bidding") return;
+      if (!roomData || roomData.phase !== "bidding" || roomData.paused) return;
       const activePlayer = roomData.players[roomData.turnIndex];
       if (!activePlayer || activePlayer.uid !== currentUser.uid) return;
       const level = Number($("selectBidLevel").value);
@@ -1051,7 +1244,7 @@
       const n = roomData.players.length;
 
       if (!roomData.highBid && newPassStreak >= n) {
-        await startGame();
+        await startGameInternal();
         return;
       }
 
@@ -1078,7 +1271,10 @@
           trump: roomData.highBid.suit,
           targetTricks: roomData.highBid.level,
           turnIndex: declIdx,
-          turnStartedAt: null
+          turnStartedAt: Date.now(),
+          turnDurationSec: KITTY_LIMIT_SEC,
+          pauseVotes: [],
+          pauseVoteTurnKey: ""
         });
         return;
       }
@@ -1087,19 +1283,22 @@
         bids: allBids,
         passStreak: newPassStreak,
         turnIndex: (roomData.turnIndex + 1) % n,
-        turnStartedAt: Date.now()
+        turnStartedAt: Date.now(),
+        turnDurationSec: TURN_LIMIT_SEC,
+        pauseVotes: [],
+        pauseVoteTurnKey: ""
       });
     }
 
     async function passBid() {
-      if (!roomData || roomData.phase !== "bidding") return;
+      if (!roomData || roomData.phase !== "bidding" || roomData.paused) return;
       const activePlayer = roomData.players[roomData.turnIndex];
       if (!activePlayer || activePlayer.uid !== currentUser.uid) return;
       await passBidInternal(activePlayer);
     }
 
     async function swapKitty() {
-      if (!roomData || roomData.phase !== "kitty" || roomData.declarerUid !== currentUser.uid) return;
+      if (!roomData || roomData.phase !== "kitty" || roomData.paused || roomData.declarerUid !== currentUser.uid) return;
       if (selectedHandIds.size === 0 || selectedHandIds.size !== selectedKittyIds.size) {
         showBanner("手札と伏せ札を同じ枚数ずつ選択してください。", true);
         return;
@@ -1121,19 +1320,22 @@
       });
     }
 
-    async function confirmKitty() {
-      if (!roomData || roomData.phase !== "kitty" || roomData.declarerUid !== currentUser.uid) return;
+    async function confirmKittyInternal(declarerUid, isAutoTimeout = false) {
       const n = roomData.players.length;
       let partnerUids = roomData.partnerUids || [];
       if (n === 5) {
-        const chosen = $("selectPartnerUid").value;
+        let chosen = $("selectPartnerUid").value;
+        if (!chosen && isAutoTimeout) {
+          const cand = roomData.players.find((p) => p.uid !== declarerUid);
+          chosen = cand ? cand.uid : "";
+        }
         if (!chosen) {
           showBanner("パートナーを1人指名してください。", true);
           return;
         }
         partnerUids = [chosen];
       }
-      const declIdx = roomData.players.findIndex((p) => p.uid === roomData.declarerUid);
+      const declIdx = roomData.players.findIndex((p) => p.uid === declarerUid);
       selectedHandIds.clear();
       selectedKittyIds.clear();
       await updateDoc(doc(db, "rooms", currentRoomId), {
@@ -1141,9 +1343,18 @@
         partnerUids,
         turnIndex: declIdx,
         turnStartedAt: Date.now(),
+        turnDurationSec: TURN_LIMIT_SEC,
         currentTrick: [],
-        trickWinner: null
+        trickWinner: null,
+        readyNextTrickUids: [],
+        pauseVotes: [],
+        pauseVoteTurnKey: ""
       });
+    }
+
+    async function confirmKitty() {
+      if (!roomData || roomData.phase !== "kitty" || roomData.paused || roomData.declarerUid !== currentUser.uid) return;
+      await confirmKittyInternal(currentUser.uid, false);
     }
 
     async function playCardInternal(activePlayer, card) {
@@ -1157,7 +1368,10 @@
           [`hands.${activePlayer.uid}`]: newHand,
           currentTrick: newTrick,
           turnIndex: (roomData.turnIndex + 1) % n,
-          turnStartedAt: Date.now()
+          turnStartedAt: Date.now(),
+          turnDurationSec: TURN_LIMIT_SEC,
+          pauseVotes: [],
+          pauseVoteTurnKey: ""
         });
       } else {
         const winInfo = evaluateTrickWinner(newTrick, roomData.trump);
@@ -1165,13 +1379,16 @@
           [`hands.${activePlayer.uid}`]: newHand,
           currentTrick: newTrick,
           trickWinner: winInfo,
-          turnStartedAt: null
+          readyNextTrickUids: [],
+          turnStartedAt: null,
+          pauseVotes: [],
+          pauseVoteTurnKey: ""
         });
       }
     }
 
     async function playCard(card) {
-      if (!roomData || roomData.phase !== "playing" || roomData.trickWinner) return;
+      if (!roomData || roomData.phase !== "playing" || roomData.paused || roomData.trickWinner) return;
       const activePlayer = roomData.players[roomData.turnIndex];
       if (!activePlayer || activePlayer.uid !== currentUser.uid) return;
       const myHand = roomData.hands[currentUser.uid] || [];
@@ -1182,8 +1399,40 @@
       await playCardInternal(activePlayer, card);
     }
 
-    async function nextTrick() {
-      if (!roomData || !roomData.trickWinner) return;
+    async function finalizeRound(newAttack, newDefense, newTrickCounts, attackWon) {
+      const newStats = { ...(roomData.stats || {}) };
+      for (const p of roomData.players) {
+        const s = newStats[p.uid] || { name: p.name, games: 0, wins: 0, declarerCount: 0, totalTricks: 0 };
+        const isDecl = p.uid === roomData.declarerUid;
+        const isAttack = isAttackTeam(p.uid, roomData);
+        const won = isAttack ? attackWon : !attackWon;
+        newStats[p.uid] = {
+          name: p.name,
+          games: s.games + 1,
+          wins: s.wins + (won ? 1 : 0),
+          declarerCount: s.declarerCount + (isDecl ? 1 : 0),
+          totalTricks: s.totalTricks + (newTrickCounts[p.uid] || 0)
+        };
+      }
+      await updateDoc(doc(db, "rooms", currentRoomId), {
+        phase: "result",
+        currentTrick: [],
+        trickWinner: null,
+        readyNextTrickUids: [],
+        turnStartedAt: null,
+        paused: false,
+        pausedRemainingSec: null,
+        pauseVotes: [],
+        pauseVoteTurnKey: "",
+        attackTricks: newAttack,
+        defenseTricks: newDefense,
+        trickCounts: newTrickCounts,
+        stats: newStats,
+        roundResult: { attackWon, attackTricks: newAttack, defenseTricks: newDefense, target: roomData.targetTricks }
+      });
+    }
+
+    async function proceedToNextTrickOrEnd() {
       const winUid = roomData.trickWinner.uid;
       const winIdx = roomData.players.findIndex((p) => p.uid === winUid);
       const isAttackWin = isAttackTeam(winUid, roomData);
@@ -1192,43 +1441,46 @@
       const newTrickCounts = { ...(roomData.trickCounts || {}) };
       newTrickCounts[winUid] = (newTrickCounts[winUid] || 0) + 1;
 
+      const totalSets = LEVEL_CONFIG[roomData.players.length]?.handSize || 12;
+      const defenseNeeded = totalSets - roomData.targetTricks + 1;
+      const attackWonEarly = newAttack >= roomData.targetTricks;
+      const defenseWonEarly = newDefense >= defenseNeeded;
       const anyCardsLeft = Object.values(roomData.hands || {}).some((h) => h && h.length > 0);
-      if (anyCardsLeft) {
+
+      if (attackWonEarly || defenseWonEarly || !anyCardsLeft) {
+        const attackWon = attackWonEarly || (!defenseWonEarly && newAttack >= roomData.targetTricks);
+        await finalizeRound(newAttack, newDefense, newTrickCounts, attackWon);
+      } else {
         await updateDoc(doc(db, "rooms", currentRoomId), {
           currentTrick: [],
           trickWinner: null,
+          readyNextTrickUids: [],
           turnIndex: winIdx,
           turnStartedAt: Date.now(),
-          attackTricks: newAttack,
-          defenseTricks: newDefense,
-          trickCounts: newTrickCounts
-        });
-      } else {
-        const attackWon = newAttack >= roomData.targetTricks;
-        const newStats = { ...(roomData.stats || {}) };
-        for (const p of roomData.players) {
-          const s = newStats[p.uid] || { name: p.name, games: 0, wins: 0, declarerCount: 0, totalTricks: 0 };
-          const isDecl = p.uid === roomData.declarerUid;
-          const isAttack = isAttackTeam(p.uid, roomData);
-          const won = isAttack ? attackWon : !attackWon;
-          newStats[p.uid] = {
-            name: p.name,
-            games: s.games + 1,
-            wins: s.wins + (won ? 1 : 0),
-            declarerCount: s.declarerCount + (isDecl ? 1 : 0),
-            totalTricks: s.totalTricks + (newTrickCounts[p.uid] || 0)
-          };
-        }
-        await updateDoc(doc(db, "rooms", currentRoomId), {
-          phase: "result",
-          currentTrick: [],
-          trickWinner: null,
-          turnStartedAt: null,
+          turnDurationSec: TURN_LIMIT_SEC,
           attackTricks: newAttack,
           defenseTricks: newDefense,
           trickCounts: newTrickCounts,
-          stats: newStats,
-          roundResult: { attackWon, attackTricks: newAttack, defenseTricks: newDefense, target: roomData.targetTricks }
+          pauseVotes: [],
+          pauseVoteTurnKey: ""
+        });
+      }
+    }
+
+    async function pressNextTrickReady() {
+      if (!roomData || !roomData.trickWinner || !currentUser || roomData.paused) return;
+      const currentReady = new Set(roomData.readyNextTrickUids || []);
+      if (currentReady.has(currentUser.uid)) return;
+      currentReady.add(currentUser.uid);
+
+      const humans = getHumanPlayers(roomData);
+      const allHumansReady = humans.every((h) => currentReady.has(h.uid));
+
+      if (allHumansReady) {
+        await proceedToNextTrickOrEnd();
+      } else {
+        await updateDoc(doc(db, "rooms", currentRoomId), {
+          readyNextTrickUids: Array.from(currentReady)
         });
       }
     }
@@ -1238,6 +1490,10 @@
       await updateDoc(doc(db, "rooms", currentRoomId), {
         phase: "waiting",
         turnStartedAt: null,
+        paused: false,
+        pausedRemainingSec: null,
+        pauseVotes: [],
+        pauseVoteTurnKey: "",
         roundResult: null
       });
     }
@@ -1250,6 +1506,8 @@
         $("roomBadge").classList.add("hidden");
         $("btnCopyUrl").classList.add("hidden");
         $("btnStats").classList.add("hidden");
+        $("btnPauseGame").classList.add("hidden");
+        $("pauseModal").classList.add("hidden");
         stopTurnTimer();
         return;
       }
@@ -1260,15 +1518,53 @@
       $("btnCopyUrl").classList.remove("hidden");
       $("btnStats").classList.remove("hidden");
 
+      const inActiveGame = roomData.phase === "bidding" || roomData.phase === "kitty" || roomData.phase === "playing";
+      $("btnPauseGame").classList.toggle("hidden", !inActiveGame);
+
       if (roomData.phase === "waiting") {
         $("waitingView").classList.remove("hidden");
         $("gameView").classList.add("hidden");
+        $("pauseModal").classList.add("hidden");
         stopTurnTimer();
         renderWaiting();
       } else {
         $("waitingView").classList.add("hidden");
         $("gameView").classList.remove("hidden");
         renderGame();
+        renderPauseUI();
+      }
+    }
+
+    function renderPauseUI() {
+      const threshold = getHalfThreshold(roomData);
+      const turnKey = getCurrentTurnKey(roomData);
+      const currentVotes = roomData.pauseVoteTurnKey === turnKey ? (roomData.pauseVotes || []) : [];
+
+      const bar = $("pauseVoteBar");
+      if (!roomData.paused && currentVotes.length > 0 && roomData.phase !== "result") {
+        const names = currentVotes.map((uid) => roomData.players.find((p) => p.uid === uid)?.name || "?").join(", ");
+        $("pauseVoteStatusText").textContent = `一時停止リクエスト中 (${currentVotes.length}/${threshold}人): ${names}`;
+        $("btnCancelPauseVote").classList.toggle("hidden", !currentVotes.includes(currentUser?.uid));
+        bar.classList.remove("hidden");
+      } else {
+        bar.classList.add("hidden");
+      }
+
+      const modal = $("pauseModal");
+      if (roomData.paused) {
+        modal.classList.remove("hidden");
+        const pv = roomData.pauseActionVotes || { resume: [], restart: [], abort: [] };
+        $("voteCountResume").textContent = `${(pv.resume || []).length} / ${threshold}`;
+        $("voteCountRestart").textContent = `${(pv.restart || []).length} / ${threshold}`;
+        $("voteCountAbort").textContent = `${(pv.abort || []).length} / ${threshold}`;
+        const fmt = (arr) => (arr || []).map((uid) => roomData.players.find((p) => p.uid === uid)?.name || "?").join(", ");
+        const lines = [];
+        if ((pv.resume || []).length) lines.push(`再開: ${fmt(pv.resume)}`);
+        if ((pv.restart || []).length) lines.push(`やりなおし: ${fmt(pv.restart)}`);
+        if ((pv.abort || []).length) lines.push(`中断: ${fmt(pv.abort)}`);
+        $("pauseVotesDetail").textContent = lines.join(" / ");
+      } else {
+        modal.classList.add("hidden");
       }
     }
 
@@ -1386,8 +1682,8 @@
         }
       }
       $("currentHighBid").textContent = roomData.highBid ? `${formatBid(roomData.highBid)}（${roomData.highBid.name}）` : "なし";
-      $("btnPlaceBid").disabled = !isMyTurn;
-      $("btnPassBid").disabled = !isMyTurn;
+      $("btnPlaceBid").disabled = !isMyTurn || roomData.paused;
+      $("btnPassBid").disabled = !isMyTurn || roomData.paused;
 
       const hist = $("bidHistory");
       hist.innerHTML = "";
@@ -1428,6 +1724,7 @@
         (roomData.kitty || []).forEach((c) => {
           const el = createCardElement(c, { interactive: true, selected: selectedKittyIds.has(c.id), small: true });
           el.onclick = () => {
+            if (roomData.paused) return;
             if (selectedKittyIds.has(c.id)) selectedKittyIds.delete(c.id);
             else selectedKittyIds.add(c.id);
             renderKitty();
@@ -1464,22 +1761,55 @@
         area.appendChild(wrap);
       });
 
+      const nextArea = $("nextTrickArea");
       if (roomData.trickWinner) {
         const winName = roomData.players.find((p) => p.uid === roomData.trickWinner.uid)?.name || "";
         const extra = roomData.trickWinner.spade3Counter ? "（スペ3カウンター発動！）" : "";
         $("trickWinnerBanner").textContent = `🏆 このセットの勝者: ${winName} ${extra}`;
-        $("btnNextTrick").classList.remove("hidden");
+
+        const nextSetNum = (roomData.attackTricks || 0) + (roomData.defenseTricks || 0) + 2;
+        const winUid = roomData.trickWinner.uid;
+        const isAttackWin = isAttackTeam(winUid, roomData);
+        const projectedAttack = (roomData.attackTricks || 0) + (isAttackWin ? 1 : 0);
+        const projectedDefense = (roomData.defenseTricks || 0) + (isAttackWin ? 0 : 1);
+        const totalSets = LEVEL_CONFIG[roomData.players.length]?.handSize || 12;
+        const willEnd = projectedAttack >= roomData.targetTricks || projectedDefense >= (totalSets - roomData.targetTricks + 1);
+
+        const readySet = new Set(roomData.readyNextTrickUids || []);
+        const myReady = readySet.has(currentUser?.uid);
+        const btn = $("btnNextTrick");
+        btn.textContent = myReady
+          ? "他のプレイヤー待機中..."
+          : willEnd
+            ? "結果を見る"
+            : `セット${nextSetNum}へ`;
+        btn.disabled = myReady || roomData.paused;
+
+        const listEl = $("readyPlayersList");
+        listEl.innerHTML = "";
+        getHumanPlayers(roomData).forEach((p) => {
+          const isOk = readySet.has(p.uid);
+          const span = document.createElement("span");
+          span.className = `px-2 py-0.5 rounded border ${
+            isOk
+              ? "bg-emerald-900/70 border-emerald-500 text-emerald-200"
+              : "bg-slate-900/80 border-slate-700 text-slate-400"
+          }`;
+          span.textContent = `${isOk ? "✓" : "…"} ${p.name}`;
+          listEl.appendChild(span);
+        });
+        nextArea.classList.remove("hidden");
       } else {
         $("trickWinnerBanner").textContent = "";
-        $("btnNextTrick").classList.add("hidden");
+        nextArea.classList.add("hidden");
       }
     }
 
     function renderResult() {
       const r = roomData.roundResult;
       if (!r) return;
-      $("resultTitle").textContent = r.attackWon ? "攻撃側チームの勝利！" : "防御側チームの勝利！";
-      $("resultDetail").textContent = `目標 ${r.target} セットに対し、攻撃側は ${r.attackTricks} セット獲得（防御側 ${r.defenseTricks} セット）`;
+      $("resultTitle").textContent = r.attackWon ? "宣言側チームの勝利！" : "防衛側チームの勝利！";
+      $("resultDetail").textContent = `目標 ${r.target} セットに対し、宣言側は ${r.attackTricks} セット獲得（防衛側 ${r.defenseTricks} セット）`;
       const isHost = roomData.hostUid === currentUser.uid;
       $("resultHostActions").classList.toggle("hidden", !isHost);
     }
@@ -1490,7 +1820,7 @@
       const rawHand = roomData.hands?.[currentUser.uid] || [];
       const sorted = [...rawHand].sort((a, b) => cardSortKey(a, roomData.trump) - cardSortKey(b, roomData.trump));
       const isKittyDecl = roomData.phase === "kitty" && roomData.declarerUid === currentUser.uid;
-      const canPlayNow = roomData.phase === "playing" && isMyTurn && !roomData.trickWinner;
+      const canPlayNow = roomData.phase === "playing" && isMyTurn && !roomData.trickWinner && !roomData.paused;
 
       $("handHint").textContent = isKittyDecl
         ? "伏せ札と入れ替える手札をクリック"
@@ -1507,6 +1837,7 @@
         });
         if (isKittyDecl) {
           el.onclick = () => {
+            if (roomData.paused) return;
             if (selectedHandIds.has(c.id)) selectedHandIds.delete(c.id);
             else selectedHandIds.add(c.id);
             renderKitty();
@@ -1548,9 +1879,15 @@
     $("btnPassBid").onclick = passBid;
     $("btnSwapKitty").onclick = swapKitty;
     $("btnConfirmKitty").onclick = confirmKitty;
-    $("btnNextTrick").onclick = nextTrick;
+    $("btnNextTrick").onclick = pressNextTrickReady;
     $("btnNextRound").onclick = startGame;
     $("btnBackToWaiting").onclick = backToWaiting;
+
+    $("btnPauseGame").onclick = requestPauseToggle;
+    $("btnCancelPauseVote").onclick = requestPauseToggle;
+    $("btnPauseResume").onclick = () => votePauseAction("resume");
+    $("btnPauseRestart").onclick = () => votePauseAction("restart");
+    $("btnPauseAbort").onclick = () => votePauseAction("abort");
 
     $("btnCopyUrl").onclick = () => {
       navigator.clipboard.writeText(window.location.href).then(() => {
